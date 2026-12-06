@@ -568,8 +568,22 @@ model users {
   pop_versions                                      pop_versions[]
   pops                                              pops[]
   user_profiles                                     user_profiles[]
+  visitors                                          visitors[]
   visits                                            visits[]
   vitals                                            vitals[]
+}
+
+model visitors {
+  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  name          String
+  phone         String
+  document      String?
+  email         String?
+  registered_by String
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  users         users    @relation(fields: [registered_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([name], map: "visitors_name")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

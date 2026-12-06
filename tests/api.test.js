@@ -37,6 +37,7 @@ describe("autenticação", () => {
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.0.3");
     assert.equal(spec.body.paths["/api/auth/login"].post.summary, "Entrar");
+    assert.equal(spec.body.paths["/api/visitantes"].post.summary, "Cadastrar visitante");
     assert.equal(spec.body.paths["/api/visitas/{id}/saida"].patch.summary, "Registrar saída da visita");
     assert.equal(docs.status, 200);
     assert.match(docs.headers["content-type"], /html/);
@@ -144,6 +145,50 @@ describe("usuários e permissões", () => {
     assert.equal(huge.status, 422);
     assert.equal(far.status, 200);
     assert.deepEqual(far.body.data, []);
+  });
+});
+
+describe("cadastro de visitantes", () => {
+  it("cadastra e pesquisa visitantes para recepção e bloqueia voluntários", async () => {
+    const admin = await token("marta.lima@lardoirmaovelho.example");
+    const email = "recepcao.visitantes@lardoirmaovelho.example";
+    const createdUser = await request(app).post("/api/usuarios").set(auth(admin)).send({
+      name: "Recepção Visitantes",
+      email,
+      password: "Visitante@123",
+      roleLabel: "Recepção",
+      sector: "Recepção",
+      profiles: ["recepcao"],
+    });
+    assert.equal(createdUser.status, 201);
+
+    const receptionist = await token(email, "Visitante@123");
+    const created = await request(app).post("/api/visitantes").set(auth(receptionist)).send({
+      name: "Ana Visitante US101",
+      phone: "+55 (11) 99999-1234",
+      document: "RG-12345",
+      email: "ana.visitante@example.com",
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.name, "Ana Visitante US101");
+    assert.equal(created.body.phone, "+55 (11) 99999-1234");
+    assert.equal(created.body.email, "ana.visitante@example.com");
+    assert.ok(created.body.registeredBy);
+
+    const listed = await request(app).get("/api/visitantes").query({ q: "Ana Visitante US101" }).set(auth(receptionist));
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.meta.total, 1);
+    assert.equal(listed.body.data[0].id, created.body.id);
+
+    const invalid = await request(app).post("/api/visitantes").set(auth(receptionist)).send({
+      name: "Telefone Inválido",
+      phone: "123",
+    });
+    assert.equal(invalid.status, 422);
+
+    const volunteer = await token("helena.duarte@lardoirmaovelho.example");
+    const denied = await request(app).get("/api/visitantes").set(auth(volunteer));
+    assert.equal(denied.status, 403);
   });
 });
 

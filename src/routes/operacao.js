@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { dashboardCounts, stockReport } from "../db/grupo2.js";
-import { notFound } from "../db/helpers.js";
+import { audit, notFound } from "../db/helpers.js";
 import { present, prisma } from "../db/prisma.js";
 import { HttpError } from "../lib/httpError.js";
+import { offset, pageMeta, pageSchema } from "../lib/paging.js";
+import { emailSchema } from "../lib/schemas.js";
 import { asyncHandler } from "../middleware/async.js";
 import { requireAuth, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -117,6 +119,18 @@ const eventBody = z.object({
   notes: z.string().trim().max(1000).optional(),
 });
 
+const visitorBody = z.object({
+  name: z.string().trim().min(3).max(120),
+  phone: z.string().trim().min(8).max(30)
+    .regex(/^[0-9+().\-\s]+$/, "Telefone inválido.")
+    .refine((value) => {
+      const digits = value.replace(/\D/g, "").length;
+      return digits >= 8 && digits <= 15;
+    }, "Informe um telefone com 8 a 15 dígitos."),
+  document: z.string().trim().min(1).max(40).optional(),
+  email: emailSchema.optional(),
+});
+
 router.get("/agenda", requirePerm("modulo.agenda"), asyncHandler(async (_req, res) => {
   const rows = await prisma.agenda_events.findMany({ orderBy: { starts_at: "asc" } });
   res.json({ data: present(rows) });
@@ -138,6 +152,57 @@ router.post("/agenda", requirePerm("modulo.agenda"), validate(eventBody), asyncH
   });
   res.status(201).json(present(row));
 }));
+
+router.get(
+  "/visitantes",
+  requirePerm("visitante.manage"),
+  validate(pageSchema.extend({ q: z.string().trim().max(80).optional() }), "query"),
+  asyncHandler(async (req, res) => {
+    const { page, limit, q } = req.query;
+    const where = q ? {
+      OR: ["name", "phone", "document", "email"].map((field) => ({
+        [field]: { contains: q, mode: "insensitive" },
+      })),
+    } : undefined;
+    const [total, rows] = await Promise.all([
+      prisma.visitors.count({ where }),
+      prisma.visitors.findMany({
+        where,
+        orderBy: { name: "asc" },
+        skip: offset(page, limit),
+        take: limit,
+      }),
+    ]);
+    res.json({ data: present(rows), meta: pageMeta(page, limit, total) });
+  }),
+);
+
+router.post(
+  "/visitantes",
+  requirePerm("visitante.manage"),
+  validate(visitorBody),
+  asyncHandler(async (req, res) => {
+    const row = await prisma.$transaction(async (tx) => {
+      const visitor = await tx.visitors.create({
+        data: {
+          name: req.body.name,
+          phone: req.body.phone,
+          document: req.body.document ?? null,
+          email: req.body.email ?? null,
+          registered_by: req.user.id,
+        },
+      });
+      await audit(tx, {
+        userId: req.user.id,
+        action: "criar",
+        entity: "visitante",
+        entityId: visitor.id,
+      });
+      return visitor;
+    });
+    res.status(201).json(present(row));
+  }),
+);
 
 router.get("/visitas", requirePerm("modulo.visitas"), asyncHandler(async (_req, res) => {
   const rows = await prisma.visits.findMany({ orderBy: { arrived_at: "desc" } });

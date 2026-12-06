@@ -426,6 +426,18 @@ CREATE TABLE visits (
   CHECK (left_at IS NULL OR left_at >= arrived_at)
 );
 
+CREATE TABLE visitors (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  name text NOT NULL,
+  phone text NOT NULL,
+  document text,
+  email text,
+  registered_by text NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX visitors_name ON visitors (name);
+
 CREATE TABLE emergencies (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   patient_id text REFERENCES patients(id),

@@ -15,7 +15,7 @@ O núcleo usa Prisma (`sql/schema.sql`), a migração do Grupo 1 usa `sql/migrac
 
 Banco local: `postgres://sislar:sislar@localhost:5432/sislar`
 
-Para atualizar um banco existente sem apagá-lo, aplique os scripts SQL do Grupo 1 nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `sql/upgrade_grupo1_idosos.sql`, `sql/upgrade_grupo1_clinico.sql`, `sql/upgrade_grupo1_pae.sql`, `sql/migracao.sql`. Faça isso antes de subir a API nova. Em produção, faça backup e use o processo de implantação da instituição.
+Para atualizar um banco existente sem apagá-lo, aplique os scripts SQL nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `sql/upgrade_grupo1_idosos.sql`, `sql/upgrade_grupo1_clinico.sql`, `sql/upgrade_grupo1_pae.sql`, `sql/migracao.sql`, `sql/upgrade_e11_visitors.sql`. Faça isso antes de subir a API nova. Em produção, faça backup e use o processo de implantação da instituição.
 
 Senha dos usuários de demonstração: `Sislar@2026`
 
@@ -39,6 +39,7 @@ Exemplos: `marta.lima@lardoirmaovelho.example` (administração), `carla.nunes@l
 - `GET|POST /api/pae`, modelos em `/api/pae/modelos`, versões em `/api/pae/:id/versoes` e pendências em `/api/pae/pendencias`
 - `GET|POST /api/pop`, filtros de vigência, status e nova versão em `POST /api/pop/:id/versoes`
 - Farmácia: `/api/farmacia/medicamentos`, `/prescricoes`, `/administracoes`, `/dispensacoes`
+- Visitantes: `GET|POST /api/visitantes` (cadastro e busca paginada; permissão `visitante.manage`, concedida à recepção)
 - Estoque: `/api/estoque/itens`, `/movimentacoes`, `/inventarios`
 - Temperatura: `/api/temperatura/equipamentos`, `/leituras`, `/alertas` (`/reconhecer`, `/resolver`)
 - `GET /api/dashboard`, `/api/notificacoes`, `/api/funcionarios`, `/api/agenda`, `/api/visitas`, `/api/emergencias`, `/api/atendimentos`

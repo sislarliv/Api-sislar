@@ -1066,6 +1066,25 @@ export const openapi = {
         },
       }),
     },
+    "/api/visitantes": {
+      get: op("Visitas", "Listar visitantes", "visitante.manage", {
+        query: [...pageQuery, queryParam("q", { type: "string", maxLength: 80 })],
+        schema: list,
+      }),
+      post: op("Visitas", "Cadastrar visitante", "visitante.manage", {
+        status: 201,
+        body: {
+          type: "object",
+          required: ["name", "phone"],
+          properties: {
+            name: { type: "string", minLength: 3, maxLength: 120 },
+            phone: { type: "string", minLength: 8, maxLength: 30 },
+            document: { type: "string", maxLength: 40 },
+            email: { type: "string", format: "email", maxLength: 160 },
+          },
+        },
+      }),
+    },
     "/api/visitas": {
       get: op("Operação", "Listar visitas", "modulo.visitas", { schema: list }),
       post: op("Operação", "Registrar visita", "modulo.visitas", {
