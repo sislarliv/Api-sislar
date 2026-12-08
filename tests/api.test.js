@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import request from "supertest";
 import { app } from "../src/app.js";
+import { prisma } from "../src/db/prisma.js";
 import { prepare, shutdown } from "./prepare.js";
 
 const password = "Sislar@2026";
@@ -37,6 +38,9 @@ describe("autenticação", () => {
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.0.3");
     assert.equal(spec.body.paths["/api/auth/login"].post.summary, "Entrar");
+    assert.equal(spec.body.paths["/api/visitantes"].post.summary, "Cadastrar visitante");
+    assert.equal(spec.body.paths["/api/visitas/agendamentos"].post.summary, "Agendar visita");
+    assert.equal(spec.body.paths["/api/visitas/{id}/status"].patch.summary, "Alterar status da visita");
     assert.equal(spec.body.paths["/api/visitas/{id}/saida"].patch.summary, "Registrar saída da visita");
     assert.equal(docs.status, 200);
     assert.match(docs.headers["content-type"], /html/);
@@ -144,6 +148,137 @@ describe("usuários e permissões", () => {
     assert.equal(huge.status, 422);
     assert.equal(far.status, 200);
     assert.deepEqual(far.body.data, []);
+  });
+});
+
+describe("cadastro de visitantes", () => {
+  it("cadastra e pesquisa visitantes para recepção e bloqueia voluntários", async () => {
+    const admin = await token("marta.lima@lardoirmaovelho.example");
+    const email = "recepcao.visitantes@lardoirmaovelho.example";
+    const createdUser = await request(app).post("/api/usuarios").set(auth(admin)).send({
+      name: "Recepção Visitantes",
+      email,
+      password: "Visitante@123",
+      roleLabel: "Recepção",
+      sector: "Recepção",
+      profiles: ["recepcao"],
+    });
+    assert.equal(createdUser.status, 201);
+
+    const receptionist = await token(email, "Visitante@123");
+    const created = await request(app).post("/api/visitantes").set(auth(receptionist)).send({
+      name: "Ana Visitante US101",
+      phone: "+55 (11) 99999-1234",
+      document: "RG-12345",
+      email: "ana.visitante@example.com",
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.name, "Ana Visitante US101");
+    assert.equal(created.body.phone, "+55 (11) 99999-1234");
+    assert.equal(created.body.email, "ana.visitante@example.com");
+    assert.ok(created.body.registeredBy);
+
+    const listed = await request(app).get("/api/visitantes").query({ q: "Ana Visitante US101" }).set(auth(receptionist));
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.meta.total, 1);
+    assert.equal(listed.body.data[0].id, created.body.id);
+
+    const invalid = await request(app).post("/api/visitantes").set(auth(receptionist)).send({
+      name: "Telefone Inválido",
+      phone: "123",
+    });
+    assert.equal(invalid.status, 422);
+
+    const volunteer = await token("helena.duarte@lardoirmaovelho.example");
+    const denied = await request(app).get("/api/visitantes").set(auth(volunteer));
+    assert.equal(denied.status, 403);
+  });
+
+  it("agenda visitas individuais e gerais e audita as alterações de status", async () => {
+    const admin = await token("marta.lima@lardoirmaovelho.example");
+    const email = "recepcao.agenda.visitas@lardoirmaovelho.example";
+    const createdUser = await request(app).post("/api/usuarios").set(auth(admin)).send({
+      name: "Recepção Agenda Visitas",
+      email,
+      password: "Agenda@123",
+      roleLabel: "Recepção",
+      sector: "Recepção",
+      profiles: ["recepcao"],
+    });
+    assert.equal(createdUser.status, 201);
+    const receptionist = await token(email, "Agenda@123");
+    const visitor = await request(app).post("/api/visitantes").set(auth(receptionist)).send({
+      name: "Visitante para Agendamento",
+      phone: "11999991234",
+    });
+    assert.equal(visitor.status, 201);
+
+    const scheduledAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const individual = await request(app).post("/api/visitas/agendamentos").set(auth(receptionist)).send({
+      visitType: "individual",
+      patientId: "p01",
+      visitorId: visitor.body.id,
+      scheduledAt,
+      peopleCount: 2,
+      notes: "Visita familiar",
+    });
+    assert.equal(individual.status, 201);
+    assert.equal(individual.body.visitType, "individual");
+    assert.equal(individual.body.patientId, "p01");
+    assert.equal(individual.body.visitorId, visitor.body.id);
+    assert.equal(individual.body.peopleCount, 2);
+    assert.equal(individual.body.status, "pendente");
+
+    const approved = await request(app).patch(`/api/visitas/${individual.body.id}/status`)
+      .set(auth(receptionist)).send({ status: "aprovada" });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.status, "aprovada");
+    const cancelled = await request(app).patch(`/api/visitas/${individual.body.id}/status`)
+      .set(auth(receptionist)).send({ status: "cancelada" });
+    assert.equal(cancelled.status, 200);
+
+    const general = await request(app).post("/api/visitas/agendamentos").set(auth(receptionist)).send({
+      visitType: "geral",
+      visitorId: visitor.body.id,
+      scheduledAt,
+      peopleCount: 3,
+    });
+    assert.equal(general.status, 201);
+    assert.equal(general.body.visitType, "geral");
+    assert.equal(general.body.patientId, null);
+    const refused = await request(app).patch(`/api/visitas/${general.body.id}/status`)
+      .set(auth(receptionist)).send({ status: "recusada" });
+    assert.equal(refused.status, 200);
+    const invalidTransition = await request(app).patch(`/api/visitas/${general.body.id}/status`)
+      .set(auth(receptionist)).send({ status: "aprovada" });
+    assert.equal(invalidTransition.status, 409);
+
+    const invalidGeneral = await request(app).post("/api/visitas/agendamentos").set(auth(receptionist)).send({
+      visitType: "geral",
+      patientId: "p01",
+      visitorId: visitor.body.id,
+      scheduledAt,
+      peopleCount: 1,
+    });
+    assert.equal(invalidGeneral.status, 422);
+
+    const auditRows = await prisma.audit_log.findMany({
+      where: { entity: "visita", entity_id: individual.body.id, action: "alterar_status" },
+      orderBy: { at: "asc" },
+    });
+    assert.deepEqual(auditRows.map((row) => row.payload), [
+      { previousStatus: "pendente", status: "aprovada" },
+      { previousStatus: "aprovada", status: "cancelada" },
+    ]);
+
+    const volunteer = await token("helena.duarte@lardoirmaovelho.example");
+    const denied = await request(app).post("/api/visitas/agendamentos").set(auth(volunteer)).send({
+      visitType: "geral",
+      visitorId: visitor.body.id,
+      scheduledAt,
+      peopleCount: 1,
+    });
+    assert.equal(denied.status, 403);
   });
 });
 

@@ -175,6 +175,7 @@ export const openapi = {
     { name: "Estoque" },
     { name: "Temperatura" },
     { name: "Operação" },
+    { name: "Visitas" },
     ...tagsGrupo3,
   ],
   components: {
@@ -1066,6 +1067,25 @@ export const openapi = {
         },
       }),
     },
+    "/api/visitantes": {
+      get: op("Visitas", "Listar visitantes", "visitante.manage", {
+        query: [...pageQuery, queryParam("q", { type: "string", maxLength: 80 })],
+        schema: list,
+      }),
+      post: op("Visitas", "Cadastrar visitante", "visitante.manage", {
+        status: 201,
+        body: {
+          type: "object",
+          required: ["name", "phone"],
+          properties: {
+            name: { type: "string", minLength: 3, maxLength: 120 },
+            phone: { type: "string", minLength: 8, maxLength: 30 },
+            document: { type: "string", maxLength: 40 },
+            email: { type: "string", format: "email", maxLength: 160 },
+          },
+        },
+      }),
+    },
     "/api/visitas": {
       get: op("Operação", "Listar visitas", "modulo.visitas", { schema: list }),
       post: op("Operação", "Registrar visita", "modulo.visitas", {
@@ -1081,6 +1101,36 @@ export const openapi = {
             arrivedAt: { type: "string", format: "date-time" },
             notes: { type: "string", maxLength: 500 },
           },
+        },
+      }),
+    },
+    "/api/visitas/agendamentos": {
+      post: op("Visitas", "Agendar visita", "visita.manage", {
+        status: 201,
+        missing: true,
+        body: {
+          type: "object",
+          required: ["visitType", "visitorId", "scheduledAt", "peopleCount"],
+          properties: {
+            visitType: { type: "string", enum: ["individual", "geral"], description: "Visita individual exige patientId; visita geral não aceita patientId." },
+            patientId: { ...ident, nullable: true },
+            visitorId: ident,
+            scheduledAt: { type: "string", format: "date-time" },
+            peopleCount: { type: "integer", minimum: 1 },
+            notes: { type: "string", maxLength: 500 },
+          },
+        },
+      }),
+    },
+    "/api/visitas/{id}/status": {
+      patch: op("Visitas", "Alterar status da visita", "visita.manage", {
+        params: [pathParam("id")],
+        conflict: true,
+        missing: true,
+        body: {
+          type: "object",
+          required: ["status"],
+          properties: { status: { type: "string", enum: ["aprovada", "recusada", "cancelada"] } },
         },
       }),
     },

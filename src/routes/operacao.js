@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { dashboardCounts, stockReport } from "../db/grupo2.js";
-import { notFound } from "../db/helpers.js";
+import { audit, notFound } from "../db/helpers.js";
 import { present, prisma } from "../db/prisma.js";
 import { HttpError } from "../lib/httpError.js";
+import { offset, pageMeta, pageSchema } from "../lib/paging.js";
+import { emailSchema } from "../lib/schemas.js";
 import { asyncHandler } from "../middleware/async.js";
 import { requireAuth, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -117,6 +119,34 @@ const eventBody = z.object({
   notes: z.string().trim().max(1000).optional(),
 });
 
+const visitorBody = z.object({
+  name: z.string().trim().min(3).max(120),
+  phone: z.string().trim().min(8).max(30)
+    .regex(/^[0-9+().\-\s]+$/, "Telefone inválido.")
+    .refine((value) => {
+      const digits = value.replace(/\D/g, "").length;
+      return digits >= 8 && digits <= 15;
+    }, "Informe um telefone com 8 a 15 dígitos."),
+  document: z.string().trim().min(1).max(40).optional(),
+  email: emailSchema.optional(),
+});
+
+const visitScheduleBody = z.object({
+  visitType: z.enum(["individual", "geral"]),
+  patientId: z.string().regex(/^[A-Za-z0-9_-]+$/).nullish(),
+  visitorId: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  scheduledAt: z.string().datetime({ offset: true }).transform((value) => new Date(value)),
+  peopleCount: z.number().int().min(1).max(2147483647),
+  notes: z.string().trim().max(500).optional(),
+}).superRefine((value, context) => {
+  if (value.visitType === "individual" && !value.patientId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["patientId"], message: "Informe o idoso para uma visita individual." });
+  }
+  if (value.visitType === "geral" && value.patientId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["patientId"], message: "Visita geral não pode estar vinculada a um idoso." });
+  }
+});
+
 router.get("/agenda", requirePerm("modulo.agenda"), asyncHandler(async (_req, res) => {
   const rows = await prisma.agenda_events.findMany({ orderBy: { starts_at: "asc" } });
   res.json({ data: present(rows) });
@@ -139,10 +169,136 @@ router.post("/agenda", requirePerm("modulo.agenda"), validate(eventBody), asyncH
   res.status(201).json(present(row));
 }));
 
+router.get(
+  "/visitantes",
+  requirePerm("visitante.manage"),
+  validate(pageSchema.extend({ q: z.string().trim().max(80).optional() }), "query"),
+  asyncHandler(async (req, res) => {
+    const { page, limit, q } = req.query;
+    const where = q ? {
+      OR: ["name", "phone", "document", "email"].map((field) => ({
+        [field]: { contains: q, mode: "insensitive" },
+      })),
+    } : undefined;
+    const [total, rows] = await Promise.all([
+      prisma.visitors.count({ where }),
+      prisma.visitors.findMany({
+        where,
+        orderBy: { name: "asc" },
+        skip: offset(page, limit),
+        take: limit,
+      }),
+    ]);
+    res.json({ data: present(rows), meta: pageMeta(page, limit, total) });
+  }),
+);
+
+router.post(
+  "/visitantes",
+  requirePerm("visitante.manage"),
+  validate(visitorBody),
+  asyncHandler(async (req, res) => {
+    const row = await prisma.$transaction(async (tx) => {
+      const visitor = await tx.visitors.create({
+        data: {
+          name: req.body.name,
+          phone: req.body.phone,
+          document: req.body.document ?? null,
+          email: req.body.email ?? null,
+          registered_by: req.user.id,
+        },
+      });
+      await audit(tx, {
+        userId: req.user.id,
+        action: "criar",
+        entity: "visitante",
+        entityId: visitor.id,
+      });
+      return visitor;
+    });
+    res.status(201).json(present(row));
+  }),
+);
+
 router.get("/visitas", requirePerm("modulo.visitas"), asyncHandler(async (_req, res) => {
-  const rows = await prisma.visits.findMany({ orderBy: { arrived_at: "desc" } });
+  const rows = await prisma.visits.findMany({ orderBy: { scheduled_at: "desc" } });
   res.json({ data: present(rows) });
 }));
+
+router.post(
+  "/visitas/agendamentos",
+  requirePerm("visita.manage"),
+  validate(visitScheduleBody),
+  asyncHandler(async (req, res) => {
+    const row = await prisma.$transaction(async (tx) => {
+      const visitor = await tx.visitors.findUnique({ where: { id: req.body.visitorId } });
+      if (!visitor) notFound("Visitante não encontrado.");
+      if (req.body.visitType === "individual") {
+        const patient = await tx.patients.findUnique({ where: { id: req.body.patientId } });
+        if (!patient) notFound("Idoso não encontrado.");
+      }
+      const visit = await tx.visits.create({
+        data: {
+          patient_id: req.body.patientId ?? null,
+          visitor_id: visitor.id,
+          visit_type: req.body.visitType,
+          visitor_name: visitor.name,
+          relation: null,
+          document: visitor.document,
+          scheduled_at: req.body.scheduledAt,
+          people_count: req.body.peopleCount,
+          status: "pendente",
+          registered_by: req.user.id,
+          notes: req.body.notes ?? null,
+        },
+      });
+      await audit(tx, {
+        userId: req.user.id,
+        action: "agendar",
+        entity: "visita",
+        entityId: visit.id,
+        payload: { visitType: visit.visit_type, patientId: visit.patient_id, visitorId: visitor.id },
+      });
+      return visit;
+    });
+    res.status(201).json(present(row));
+  }),
+);
+
+router.patch(
+  "/visitas/:id/status",
+  requirePerm("visita.manage"),
+  validate(z.object({ status: z.enum(["aprovada", "recusada", "cancelada"]) })),
+  asyncHandler(async (req, res) => {
+    const row = await prisma.$transaction(async (tx) => {
+      const current = await tx.visits.findUnique({ where: { id: req.params.id } });
+      if (!current) notFound("Visita não encontrada.");
+      const allowed = current.status === "pendente"
+        ? ["aprovada", "recusada", "cancelada"]
+        : current.status === "aprovada"
+          ? ["cancelada"]
+          : [];
+      if (!allowed.includes(req.body.status)) {
+        throw new HttpError(409, "Não é possível alterar o status atual da visita.");
+      }
+      const updated = await tx.visits.updateMany({
+        where: { id: current.id, status: current.status },
+        data: { status: req.body.status },
+      });
+      if (updated.count !== 1) throw new HttpError(409, "O status da visita foi alterado por outra operação.");
+      const visit = await tx.visits.findUnique({ where: { id: current.id } });
+      await audit(tx, {
+        userId: req.user.id,
+        action: "alterar_status",
+        entity: "visita",
+        entityId: current.id,
+        payload: { previousStatus: current.status, status: req.body.status },
+      });
+      return visit;
+    });
+    res.json(present(row));
+  }),
+);
 
 router.post(
   "/visitas",
@@ -156,16 +312,31 @@ router.post(
     notes: z.string().trim().max(500).optional(),
   })),
   asyncHandler(async (req, res) => {
-    const row = await prisma.visits.create({
-      data: {
-        patient_id: req.body.patientId,
-        visitor_name: req.body.visitorName,
-        relation: req.body.relation,
-        document: req.body.document ?? null,
-        arrived_at: req.body.arrivedAt ?? new Date(),
-        registered_by: req.user.id,
-        notes: req.body.notes ?? null,
-      },
+    const arrivedAt = req.body.arrivedAt ?? new Date();
+    const row = await prisma.$transaction(async (tx) => {
+      const visit = await tx.visits.create({
+        data: {
+          patient_id: req.body.patientId,
+          visitor_name: req.body.visitorName,
+          relation: req.body.relation,
+          document: req.body.document ?? null,
+          visit_type: "individual",
+          scheduled_at: arrivedAt,
+          people_count: 1,
+          status: "aprovada",
+          arrived_at: arrivedAt,
+          registered_by: req.user.id,
+          notes: req.body.notes ?? null,
+        },
+      });
+      await audit(tx, {
+        userId: req.user.id,
+        action: "registrar_entrada",
+        entity: "visita",
+        entityId: visit.id,
+        payload: { status: visit.status },
+      });
+      return visit;
     });
     res.status(201).json(present(row));
   }),
@@ -174,6 +345,7 @@ router.post(
 router.patch("/visitas/:id/saida", requirePerm("modulo.visitas"), asyncHandler(async (req, res) => {
   const current = await prisma.visits.findUnique({ where: { id: req.params.id } });
   if (!current) notFound("Visita não encontrada.");
+  if (!current.arrived_at) throw new HttpError(409, "A entrada da visita ainda não foi registrada.");
   if (current.left_at) throw new HttpError(409, "A saída já foi registrada.");
   const row = await prisma.visits.update({ where: { id: current.id }, data: { left_at: new Date() } });
   res.json(present(row));
