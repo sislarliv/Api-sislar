@@ -15,7 +15,7 @@ O núcleo usa Prisma (`sql/schema.sql`), a migração do Grupo 1 usa `sql/migrac
 
 Banco local: `postgres://sislar:sislar@localhost:5432/sislar`
 
-Para atualizar um banco existente sem apagá-lo, aplique os scripts SQL nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `sql/upgrade_grupo1_idosos.sql`, `sql/upgrade_grupo1_clinico.sql`, `sql/upgrade_grupo1_pae.sql`, `sql/migracao.sql`, `sql/upgrade_e11_visitors.sql`. Faça isso antes de subir a API nova. Em produção, faça backup e use o processo de implantação da instituição.
+Para atualizar um banco existente sem apagá-lo, aplique os scripts SQL nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `sql/upgrade_grupo1_idosos.sql`, `sql/upgrade_grupo1_clinico.sql`, `sql/upgrade_grupo1_pae.sql`, `sql/migracao.sql`, `sql/upgrade_e11_visitors.sql`, `sql/upgrade_e11_visits.sql`. Faça isso antes de subir a API nova. Em produção, faça backup e use o processo de implantação da instituição.
 
 Senha dos usuários de demonstração: `Sislar@2026`
 
