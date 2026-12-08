@@ -582,6 +582,7 @@ model visitors {
   registered_by String
   created_at    DateTime @default(now()) @db.Timestamptz(6)
   users         users    @relation(fields: [registered_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  visits        visits[]
 
   @@index([name], map: "visitors_name")
 }
