@@ -1,0 +1,30 @@
+[33m2fad7e8[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m Update Visitor management
+[33m525279b[m Update visitor management
+[33m0bd1eb7[m feat(visitors): add visitor management functionality with CRUD operations
+[33me0eefb9[m[33m ([m[1;31mupstream/main[m[33m, [m[1;31mupstream/HEAD[m[33m)[m feat(estoque): GET /api/estoque/itens devolve lotes e local de armazenamento
+[33ma834db6[m fix: roda a preparação automática do banco antes de subir o servidor
+[33ma111f63[m fix: prepara banco vazio automaticamente ao subir a API (corrige erro 500 no login)
+[33m94fe209[m Merge pull request #1 from franklinferreiraf/grupo3
+[33m3c18ba2[m Merge branch 'main' of https://github.com/sislarliv/Api-sislar
+[33m5a7aefe[m feat(grupo-1): implementar cadastro, prontuário, PAE/POP e migração
+[33m66c636d[m Grupo 3 — remove a pasta docs/grupo3
+[33m0beb606[m Grupo 3 — docs: perguntas pendentes agrupadas por destinatário
+[33m40b993f[m Grupo 3 — jobs: registra no log a primeira execução de cada job
+[33m7fb1575[m Grupo 3 — Fatia 7: relatórios de fisioterapia e de consultas (P2)
+[33mf48c820[m Grupo 3 — ajustes da Fatia 6: reabrir tarefa e aviso de atraso sem login
+[33m3649dc4[m Grupo 3 — Fatia 6: tarefas, indicadores para o G5 e jobs de alerta
+[33m5074dff[m Grupo 3 — ajustes da Fatia 5: correção de execução e status da sessão
+[33m489c6e8[m Grupo 3 — Fatia 5: fisioterapia (E08)
+[33m7c36948[m Grupo 3 — ajustes da Fatia 4: publicação no prontuário respeita evolucao.create
+[33mb1dfd25[m Grupo 3 — Fatia 4: atendimento médico e odontológico (E09)
+[33m20b9172[m Grupo 3 — ajustes da Fatia 3: catálogo de especialidades e plantão noturno
+[33m93144bf[m Grupo 3 — Fatia 3: equipe, escalas, lacunas e presença
+[33ma53d3c3[m Grupo 3 — ajustes da Fatia 2: agendador de jobs e lembretes
+[33me6b5544[m Grupo 3 — Fatia 2: farmácia, cuidados pessoais e lembretes (E07 P1)
+[33m78989e6[m Grupo 3 — ajustes da Fatia 1: tolerância, registrado_por e correção
+[33mbcdf63e[m Grupo 3 — Fatia 1: agenda única (E07 P0)
+[33m48bd61d[m Fundação: adiciona permissões módulo + ação do Grupo 3
+[33me6599a4[m Refactor SISLAR API schema and enhance documentation
+[33mf4be4ad[m Refactor SISLAR API schema and enhance documentation
+[33meb98404[m Bootstrap SISLAR API and seed data
+[33m9c71a51[m Initial commit
