@@ -413,19 +413,6 @@ CREATE TABLE agenda_events (
   CHECK (ends_at > starts_at)
 );
 
-CREATE TABLE visits (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  patient_id text NOT NULL REFERENCES patients(id),
-  visitor_name text NOT NULL,
-  relation text NOT NULL,
-  document text,
-  arrived_at timestamptz NOT NULL,
-  left_at timestamptz,
-  registered_by text NOT NULL REFERENCES users(id),
-  notes text,
-  CHECK (left_at IS NULL OR left_at >= arrived_at)
-);
-
 CREATE TABLE visitors (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name text NOT NULL,
@@ -437,6 +424,28 @@ CREATE TABLE visitors (
 );
 
 CREATE INDEX visitors_name ON visitors (name);
+
+CREATE TABLE visits (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  patient_id text REFERENCES patients(id),
+  visitor_id text REFERENCES visitors(id),
+  visit_type text NOT NULL DEFAULT 'individual' CHECK (visit_type IN ('individual', 'geral')),
+  visitor_name text NOT NULL,
+  relation text,
+  document text,
+  scheduled_at timestamptz,
+  people_count integer NOT NULL DEFAULT 1 CHECK (people_count > 0),
+  status text NOT NULL DEFAULT 'aprovada' CHECK (status IN ('pendente', 'aprovada', 'recusada', 'cancelada')),
+  arrived_at timestamptz,
+  left_at timestamptz,
+  registered_by text NOT NULL REFERENCES users(id),
+  notes text,
+  CHECK ((visit_type = 'individual' AND patient_id IS NOT NULL) OR (visit_type = 'geral' AND patient_id IS NULL)),
+  CHECK (left_at IS NULL OR (arrived_at IS NOT NULL AND left_at >= arrived_at))
+);
+
+CREATE INDEX visits_scheduled_at ON visits (scheduled_at);
+CREATE INDEX visits_status ON visits (status);
 
 CREATE TABLE emergencies (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
