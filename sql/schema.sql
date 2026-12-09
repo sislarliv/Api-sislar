@@ -413,6 +413,7 @@ CREATE TABLE agenda_events (
   CHECK (ends_at > starts_at)
 );
 
+<<<<<<< HEAD
 CREATE TABLE visitors (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name text NOT NULL,
@@ -447,6 +448,21 @@ CREATE TABLE visits (
 CREATE INDEX visits_scheduled_at ON visits (scheduled_at);
 CREATE INDEX visits_status ON visits (status);
 
+=======
+CREATE TABLE visits (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  patient_id text NOT NULL REFERENCES patients(id),
+  visitor_name text NOT NULL,
+  relation text NOT NULL,
+  document text,
+  arrived_at timestamptz NOT NULL,
+  left_at timestamptz,
+  registered_by text NOT NULL REFERENCES users(id),
+  notes text,
+  CHECK (left_at IS NULL OR left_at >= arrived_at)
+);
+
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
 CREATE TABLE emergencies (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   patient_id text REFERENCES patients(id),

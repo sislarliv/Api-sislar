@@ -38,9 +38,12 @@ describe("autenticação", () => {
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.0.3");
     assert.equal(spec.body.paths["/api/auth/login"].post.summary, "Entrar");
+<<<<<<< HEAD
     assert.equal(spec.body.paths["/api/visitantes"].post.summary, "Cadastrar visitante");
     assert.equal(spec.body.paths["/api/visitas/agendamentos"].post.summary, "Agendar visita");
     assert.equal(spec.body.paths["/api/visitas/{id}/status"].patch.summary, "Alterar status da visita");
+=======
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
     assert.equal(spec.body.paths["/api/visitas/{id}/saida"].patch.summary, "Registrar saída da visita");
     assert.equal(docs.status, 200);
     assert.match(docs.headers["content-type"], /html/);
@@ -151,6 +154,7 @@ describe("usuários e permissões", () => {
   });
 });
 
+<<<<<<< HEAD
 describe("cadastro de visitantes", () => {
   it("cadastra e pesquisa visitantes para recepção e bloqueia voluntários", async () => {
     const admin = await token("marta.lima@lardoirmaovelho.example");
@@ -282,6 +286,8 @@ describe("cadastro de visitantes", () => {
   });
 });
 
+=======
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
 describe("prontuário", () => {
   it("não deixa a busca virar SQL", async () => {
     const enfermagem = await token("carla.nunes@lardoirmaovelho.example");

@@ -243,8 +243,11 @@ export const ROLE_PERMISSIONS = {
     "pop.view",
     "cadastro.idosos.manage",
     "modulo.visitas",
+<<<<<<< HEAD
     "visitante.manage",
     "visita.manage",
+=======
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
     "modulo.agenda",
     "modulo.emergencias",
     "modulo.idosos",
@@ -326,8 +329,11 @@ export const PERMISSION_CATALOG = [
   ["Operação", "modulo.medicina", "Acessar medicina e odontologia"],
   ["Operação", "modulo.funcionarios", "Acessar funcionários"],
   ["Operação", "modulo.visitas", "Acessar visitas"],
+<<<<<<< HEAD
   ["Visitas", "visitante.manage", "Cadastrar e consultar visitantes"],
   ["Visitas", "visita.manage", "Agendar e gerenciar visitas"],
+=======
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
   ["Operação", "modulo.emergencias", "Acessar emergências"],
   ["Operação", "modulo.dashboard", "Acessar indicadores"],
   ["Operação", "modulo.relatorios", "Acessar relatórios"],

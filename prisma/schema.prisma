@@ -568,11 +568,11 @@ model users {
   pop_versions                                      pop_versions[]
   pops                                              pops[]
   user_profiles                                     user_profiles[]
-  visitors                                          visitors[]
   visits                                            visits[]
   vitals                                            vitals[]
 }
 
+<<<<<<< HEAD
 model visitors {
   id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   name          String
@@ -587,6 +587,8 @@ model visitors {
   @@index([name], map: "visitors_name")
 }
 
+=======
+>>>>>>> parent of 0bd1eb7 (feat(visitors): add visitor management functionality with CRUD operations)
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model visits {
   id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
