@@ -573,17 +573,33 @@ model users {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model visitors {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  name       String
+  phone      String
+  email      String?
+  document   String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  visits     visits[]
+}
+
 model visits {
   id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  patient_id    String
+  patient_id    String?
+  visitor_id    String?
+  visit_type    String    @default("individual")
   visitor_name  String
-  relation      String
+  relation      String?
   document      String?
-  arrived_at    DateTime  @db.Timestamptz(6)
+  status        String
+  scheduled_at  DateTime? @db.Timestamptz(6)
+  people_count  Int       @default(1)
+  arrived_at    DateTime? @db.Timestamptz(6)
   left_at       DateTime? @db.Timestamptz(6)
   registered_by String
   notes         String?
-  patients      patients  @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  patients      patients? @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  visitors      visitors? @relation(fields: [visitor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users         users     @relation(fields: [registered_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 

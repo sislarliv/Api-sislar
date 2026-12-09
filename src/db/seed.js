@@ -387,7 +387,7 @@ export async function seed() {
       },
     });
     await tx.visits.create({
-      data: { id: "vs01", patient_id: "p01", visitor_name: "Renato Ferreira", relation: "Filho", arrived_at: atDays(1, 14, 10), registered_by: "s09" },
+      data: { id: "vs01", patient_id: "p01", visitor_name: "Renato Ferreira", relation: "Filho", status: "em_andamento", arrived_at: atDays(1, 14, 10), registered_by: "s09" },
     });
     await tx.emergencies.create({
       data: {

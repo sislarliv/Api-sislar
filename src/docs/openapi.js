@@ -1084,8 +1084,85 @@ export const openapi = {
         },
       }),
     },
+    "/api/visitas/visitantes": {
+      get: op("Operação", "Listar visitantes", "visitantes.manage", {
+        query: [...pageQuery, queryParam("q", { type: "string", maxLength: 80 })],
+        schema: list,
+      }),
+      post: op("Operação", "Cadastrar visitante", "visitantes.manage", {
+        status: 201,
+        body: {
+          type: "object",
+          required: ["name", "phone"],
+          properties: {
+            name: { type: "string", minLength: 3, maxLength: 120 },
+            phone: { type: "string", minLength: 7, maxLength: 30 },
+            email: { type: "string", format: "email", maxLength: 160, nullable: true },
+            document: { type: "string", maxLength: 40, nullable: true },
+          },
+        },
+      }),
+    },
+    "/api/visitas/agendamentos": {
+      get: op("Operação", "Listar agendamentos de visita", "visitantes.manage", {
+        query: pageQuery,
+        schema: list,
+      }),
+      post: op("Operação", "Agendar visita para idoso", "visitantes.manage", {
+        status: 201,
+        missing: true,
+        body: {
+          type: "object",
+          required: ["visitType", "visitorId", "patientId", "scheduledAt", "peopleCount"],
+          properties: {
+            visitType: { type: "string", enum: ["individual"] },
+            visitorId: { type: "string", format: "uuid" },
+            patientId: ident,
+            scheduledAt: { type: "string", format: "date-time" },
+            peopleCount: { type: "integer", minimum: 1 },
+            notes: { type: "string", maxLength: 500, nullable: true },
+          },
+        },
+      }),
+    },
+    "/api/visitas/agendamentos/{id}/aprovar": {
+      patch: op("Operação", "Aprovar agendamento", "visitantes.manage", {
+        params: [pathParam("id")],
+        conflict: true,
+        missing: true,
+      }),
+    },
+    "/api/visitas/agendamentos/{id}/recusar": {
+      patch: op("Operação", "Recusar agendamento", "visitantes.manage", {
+        params: [pathParam("id")],
+        conflict: true,
+        missing: true,
+      }),
+    },
+    "/api/visitas/agendamentos/{id}/cancelar": {
+      patch: op("Operação", "Cancelar agendamento pendente", "visitantes.manage", {
+        params: [pathParam("id")],
+        conflict: true,
+        missing: true,
+      }),
+    },
+    "/api/visitas/gerais": {
+      post: op("Operação", "Registrar visita geral sem idoso", "visitantes.manage", {
+        status: 201,
+        missing: true,
+        body: {
+          type: "object",
+          required: ["visitorId"],
+          properties: {
+            visitorId: { type: "string", format: "uuid" },
+            peopleCount: { type: "integer", minimum: 1, default: 1 },
+            notes: { type: "string", maxLength: 500, nullable: true },
+          },
+        },
+      }),
+    },
     "/api/visitas/{id}/saida": {
-      patch: op("Operação", "Registrar saída da visita", "modulo.visitas", { params: [pathParam("id")], conflict: true }),
+      patch: op("Operação", "Registrar saída da visita", "modulo.visitas", { params: [pathParam("id")], conflict: true, missing: true }),
     },
     "/api/emergencias": {
       get: op("Operação", "Listar emergências", "modulo.emergencias", { schema: list }),

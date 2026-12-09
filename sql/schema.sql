@@ -413,17 +413,40 @@ CREATE TABLE agenda_events (
   CHECK (ends_at > starts_at)
 );
 
+CREATE TABLE visitors (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  name text NOT NULL,
+  phone text NOT NULL,
+  email text,
+  document text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE visits (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  patient_id text NOT NULL REFERENCES patients(id),
+  patient_id text REFERENCES patients(id),
+  visitor_id text REFERENCES visitors(id),
+  visit_type text NOT NULL DEFAULT 'individual',
   visitor_name text NOT NULL,
-  relation text NOT NULL,
+  relation text,
   document text,
-  arrived_at timestamptz NOT NULL,
+  status text NOT NULL,
+  scheduled_at timestamptz,
+  people_count integer NOT NULL DEFAULT 1,
+  arrived_at timestamptz,
   left_at timestamptz,
   registered_by text NOT NULL REFERENCES users(id),
   notes text,
-  CHECK (left_at IS NULL OR left_at >= arrived_at)
+  CONSTRAINT visits_people_count_positive CHECK (people_count >= 1),
+  CONSTRAINT visits_visit_type_patient CHECK (
+    (visit_type = 'individual' AND patient_id IS NOT NULL)
+    OR (visit_type = 'geral' AND patient_id IS NULL)
+  ),
+  CONSTRAINT visits_status_allowed CHECK (
+    status IN ('pendente', 'aprovada', 'recusada', 'cancelada', 'em_andamento', 'realizada')
+  ),
+  CONSTRAINT visits_left_requires_arrival
+    CHECK (left_at IS NULL OR (arrived_at IS NOT NULL AND left_at >= arrived_at))
 );
 
 CREATE TABLE emergencies (

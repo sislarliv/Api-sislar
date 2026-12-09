@@ -139,46 +139,6 @@ router.post("/agenda", requirePerm("modulo.agenda"), validate(eventBody), asyncH
   res.status(201).json(present(row));
 }));
 
-router.get("/visitas", requirePerm("modulo.visitas"), asyncHandler(async (_req, res) => {
-  const rows = await prisma.visits.findMany({ orderBy: { arrived_at: "desc" } });
-  res.json({ data: present(rows) });
-}));
-
-router.post(
-  "/visitas",
-  requirePerm("modulo.visitas"),
-  validate(z.object({
-    patientId: z.string().regex(/^[A-Za-z0-9_-]+$/),
-    visitorName: z.string().trim().min(3).max(120),
-    relation: z.string().trim().min(2).max(40),
-    document: z.string().trim().max(40).optional(),
-    arrivedAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(500).optional(),
-  })),
-  asyncHandler(async (req, res) => {
-    const row = await prisma.visits.create({
-      data: {
-        patient_id: req.body.patientId,
-        visitor_name: req.body.visitorName,
-        relation: req.body.relation,
-        document: req.body.document ?? null,
-        arrived_at: req.body.arrivedAt ?? new Date(),
-        registered_by: req.user.id,
-        notes: req.body.notes ?? null,
-      },
-    });
-    res.status(201).json(present(row));
-  }),
-);
-
-router.patch("/visitas/:id/saida", requirePerm("modulo.visitas"), asyncHandler(async (req, res) => {
-  const current = await prisma.visits.findUnique({ where: { id: req.params.id } });
-  if (!current) notFound("Visita não encontrada.");
-  if (current.left_at) throw new HttpError(409, "A saída já foi registrada.");
-  const row = await prisma.visits.update({ where: { id: current.id }, data: { left_at: new Date() } });
-  res.json(present(row));
-}));
-
 router.get("/emergencias", requirePerm("modulo.emergencias"), asyncHandler(async (_req, res) => {
   const rows = await prisma.emergencies.findMany({ orderBy: { opened_at: "desc" } });
   res.json({ data: present(rows) });
