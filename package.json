@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "postinstall": "prisma generate --schema=prisma/schema.prisma",
     "db:setup": "prisma generate && node src/db/setup.js",
     "test": "prisma generate && node --env-file=.env.test --test --test-concurrency=1"
   },
