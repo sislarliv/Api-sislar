@@ -1,4 +1,5 @@
 import { pathsGrupo3, tagsGrupo3 } from "./openapi.grupo3.js";
+import { pathsGrupo5, tagsGrupo5 } from "./openapi.grupo5.js";
 
 const ident = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
 const date = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", example: "2026-10-28" };
@@ -176,6 +177,7 @@ export const openapi = {
     { name: "Temperatura" },
     { name: "Operação" },
     ...tagsGrupo3,
+    ...tagsGrupo5,
   ],
   components: {
     securitySchemes: {
@@ -1307,5 +1309,6 @@ export const openapi = {
       }),
     },
     ...pathsGrupo3,
+    ...pathsGrupo5,
   },
 };

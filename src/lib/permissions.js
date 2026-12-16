@@ -87,8 +87,18 @@ export const ROLE_PERMISSIONS = {
     "tarefas.criar",
     "tarefas.editar",
     "tarefas.administrar",
+    "evento.view",
+    "evento.manage",
+    "evento.participantes.view",
+    "evento.participantes.manage",
+    "relatorio.generate",
+    "relatorio.export",
+    "relatorio.manage",
+    "ia.view",
+    "ia.feedback",
   ],
   enfermagem: [
+    "evento.view",
     ...baseChart,
     "cadastro.idosos.manage",
     "leitos.manage",
@@ -133,6 +143,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   tecnico: [
+    "evento.view",
     ...baseChart.filter((code) => code !== "documento.download"),
     "evolucao.create",
     "vitais.create",
@@ -152,6 +163,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   medico: [
+    "evento.view",
     ...baseChart,
     "clinico.edit",
     "evolucao.create",
@@ -176,6 +188,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   fisioterapia: [
+    "evento.view",
     "prontuario.view",
     "clinico.view",
     "evolucao.view",
@@ -200,6 +213,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   odontologia: [
+    "evento.view",
     "prontuario.view",
     "clinico.view",
     "vitais.view",
@@ -220,6 +234,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   farmacia: [
+    "evento.view",
     "prontuario.view",
     "vitais.view",
     "pop.view",
@@ -240,6 +255,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   recepcao: [
+    "evento.view",
     "pop.view",
     "cadastro.idosos.manage",
     "modulo.visitas",
@@ -253,6 +269,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.editar",
   ],
   estoque: [
+    "evento.view",
     "pop.view",
     "modulo.estoque",
     "modulo.temperatura",
@@ -268,7 +285,7 @@ export const ROLE_PERMISSIONS = {
     "tarefas.visualizar",
     "tarefas.editar",
   ],
-  voluntario: ["pop.view", "modulo.agenda", "modulo.visitas", "modulo.funcionarios", "tarefas.visualizar", "tarefas.editar"],
+  voluntario: ["evento.view", "pop.view", "modulo.agenda", "modulo.visitas", "modulo.funcionarios", "tarefas.visualizar", "tarefas.editar"],
 };
 
 export const PERMISSION_CATALOG = [
@@ -356,6 +373,16 @@ export const PERMISSION_CATALOG = [
   ["Tarefas", "tarefas.editar", "Editar tarefas"],
   ["Tarefas", "tarefas.excluir", "Inativar tarefas"],
   ["Tarefas", "tarefas.administrar", "Administrar tarefas"],
+  // Grupo 5 — eventos, relatórios e insights.
+  ["Eventos", "evento.view", "Consultar eventos e calendário institucional"],
+  ["Eventos", "evento.manage", "Cadastrar e editar eventos"],
+  ["Eventos", "evento.participantes.view", "Consultar participantes de eventos"],
+  ["Eventos", "evento.participantes.manage", "Registrar participantes de eventos"],
+  ["Relatórios", "relatorio.generate", "Gerar relatórios gerenciais"],
+  ["Relatórios", "relatorio.export", "Exportar relatórios e dados"],
+  ["Relatórios", "relatorio.manage", "Criar e salvar relatórios"],
+  ["Insights", "ia.view", "Consultar tendências e insights"],
+  ["Insights", "ia.feedback", "Registrar feedback sobre insights"],
 ];
 
 const catalogCodes = PERMISSION_CATALOG.map(([, code]) => code);
