@@ -153,10 +153,14 @@ export function eventosRouter({ requirePerm }) {
     const b = parse(S.participanteCriar, "body", req);
     const me = await usuarioG1(req);
     await carregar(id);
-    await tx(me.id, (client) => query(
+    // Inscrição nova ou reinscrição de quem estava CANCELADO. Quem já está inscrito recebe 409 (use PATCH para mudar status/observações).
+    const gravado = await tx(me.id, (client) => query(
       `INSERT INTO grupo1.evento_participantes (evento_id, pessoa_id, papel, status, observacoes) VALUES ($1, $2, $3, 'INSCRITO', $4)
-       ON CONFLICT (evento_id, pessoa_id) DO UPDATE SET papel = EXCLUDED.papel, status = 'INSCRITO', observacoes = EXCLUDED.observacoes`,
+       ON CONFLICT (evento_id, pessoa_id) DO UPDATE SET papel = EXCLUDED.papel, status = 'INSCRITO', observacoes = EXCLUDED.observacoes
+         WHERE grupo1.evento_participantes.status = 'CANCELADO'
+       RETURNING pessoa_id`,
       [id, b.pessoaId, b.papel, b.observacoes ?? null], client), "Inscrição em evento");
+    if (!gravado.rowCount) throw new HttpError(409, "Esta pessoa já está inscrita no evento.");
     const { rows } = await query(
       `SELECT p.pessoa_id, pe.nome, p.papel, p.status, p.observacoes FROM grupo1.evento_participantes p
          JOIN grupo1.pessoas pe ON pe.id = p.pessoa_id WHERE p.evento_id = $1 AND p.pessoa_id = $2`, [id, b.pessoaId]);

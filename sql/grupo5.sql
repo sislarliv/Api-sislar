@@ -763,6 +763,19 @@ DROP TRIGGER IF EXISTS validar_participante ON grupo1.evento_participantes;
 CREATE TRIGGER validar_participante BEFORE INSERT OR UPDATE ON grupo1.evento_participantes
     FOR EACH ROW EXECUTE FUNCTION grupo5.validar_participante_evento();
 
+-- Permissoes de leitura no banco para os perfis que usam o dashboard, o calendario e a camada de IA.
+-- Sem isto, grupo1.perfil_permissoes vem vazia e dashboard_do_usuario()/calendario_do_usuario() devolvem 0 linhas
+-- para todo usuario (a API responde 200 com lista vazia). Concede so 'visualizar' (recurso '*'), nos modulos que o
+-- grupo5 consome, aos perfis Administrador e Gestor. Idempotente. Ajuste ao criterio da instituicao; os demais perfis
+-- continuam sem acesso ate o Grupo 1 definir a matriz.
+INSERT INTO grupo1.perfil_permissoes (perfil_id, permissao_id)
+SELECT pf.id, pm.id
+  FROM grupo1.perfis pf
+  JOIN grupo1.permissoes pm ON pm.acao = 'visualizar' AND pm.recurso = '*'
+ WHERE pf.nome IN ('Administrador', 'Gestor')
+   AND pm.modulo_codigo IN ('idosos','farmacia','estoque','agenda','visitas','emergencia','tarefas','profissionais','eventos','relatorios','ia')
+ON CONFLICT DO NOTHING;
+
 -- Mesmo padrao do grupo1: funcoes nao ficam executaveis por PUBLIC.
 -- Conceda EXECUTE explicitamente ao papel da aplicacao, se ele nao for o dono.
 DO $$
