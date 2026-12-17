@@ -161,6 +161,16 @@ describe("Grupo 5", { skip: !url && "defina G5_TEST_DATABASE_URL" }, () => {
       const lista = await request(app).get(`/api/eventos/${f.evento}/participantes`).set(as("gestor"));
       assert.equal(lista.body.data.find((x) => x.pessoa_id === f.voluntario).status, "CANCELADO");
     });
+    it("recusa inscrição duplicada e deixa reinscrever quem cancelou", async () => {
+      const url = `/api/eventos/${f.evento}/participantes`;
+      const de_novo = await request(app).post(url).set(as("gestor")).send({ pessoaId: f.idosoPessoa, papel: "IDOSO" });
+      assert.equal(de_novo.status, 409);
+      const volta = await request(app).post(url).set(as("gestor")).send({ pessoaId: f.voluntario, papel: "VOLUNTARIO" });
+      assert.equal(volta.status, 201);
+      assert.equal(volta.body.status, "INSCRITO");
+      const dup = await request(app).post(url).set(as("gestor")).send({ pessoaId: f.voluntario, papel: "VOLUNTARIO" });
+      assert.equal(dup.status, 409);
+    });
     it("não deixa reduzir a capacidade abaixo do que já está inscrito", async () => {
       await request(app).post(`/api/eventos/${f.evento}/participantes`).set(as("gestor")).send({ pessoaId: f.voluntario, papel: "VOLUNTARIO" });
       const r = await request(app).patch(`/api/eventos/${f.evento}`).set(as("gestor")).send({ capacidade: 1 });
