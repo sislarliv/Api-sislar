@@ -4,6 +4,8 @@ import { pageSchema } from "../lib/paging.js";
 export const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use o formato AAAA-MM-DD.").refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), "Data inválida.");
 const dataHora = z.string().datetime({ offset: true });
 const id = z.coerce.number().int().positive();
+// Responsáveis são usuários da API (public.users), cujo id é texto (ex.: "g2u00"), igual ao de GET /api/usuarios.
+const usuarioId = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Identificador de usuário inválido.");
 const lista = (item) => z.preprocess((v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()).filter(Boolean) : v), z.array(item));
 
 export const STATUS_EVENTO = ["PLANEJADO", "CONFIRMADO", "REALIZADO", "CANCELADO"];
@@ -23,7 +25,7 @@ export const eventoCriar = z.object({
   fim: dataHora,
   status: upper(z.enum(STATUS_EVENTO)).default("PLANEJADO"),
   categoria: upper(z.string().min(1).max(40)),
-  responsavelIds: z.array(id).min(1, "Informe ao menos um responsável.").max(20),
+  responsavelIds: z.array(usuarioId).min(1, "Informe ao menos um responsável.").max(20),
   papeisPermitidos: z.array(upper(z.enum(PAPEIS))).min(1).default(PAPEIS),
   capacidade: z.number().int().positive().nullable().optional(),
   motivoCancelamento: z.string().trim().min(3).max(1000).optional(),
@@ -39,7 +41,7 @@ export const eventoAtualizar = z.object({
   fim: dataHora,
   status: upper(z.enum(STATUS_EVENTO)),
   categoria: upper(z.string().min(1).max(40)),
-  responsavelIds: z.array(id).min(1).max(20),
+  responsavelIds: z.array(usuarioId).min(1).max(20),
   papeisPermitidos: z.array(upper(z.enum(PAPEIS))).min(1),
   capacidade: z.number().int().positive().nullable(),
   motivoCancelamento: z.string().trim().min(3).max(1000),
@@ -54,10 +56,19 @@ export const eventoFiltro = pageSchema.extend({
   categoria: upper(z.string().max(40)).optional(),
 });
 
+// IDOSO -> referenciaId = id do idoso (GET /api/idosos, ex.: "p01"); FUNCIONARIO/VOLUNTARIO -> id do usuário (ex.: "g2u00");
+// CONVIDADO -> sem referenciaId, só o nome.
 export const participanteCriar = z.object({
-  pessoaId: id,
   papel: upper(z.enum(PAPEIS)),
+  referenciaId: usuarioId.optional(),
+  nome: z.string().trim().min(2).max(200).optional(),
   observacoes: z.string().trim().max(500).optional(),
+}).superRefine((v, ctx) => {
+  if (v.papel === "CONVIDADO") {
+    if (!v.nome) ctx.addIssue({ code: "custom", path: ["nome"], message: "Informe o nome do convidado." });
+  } else if (!v.referenciaId) {
+    ctx.addIssue({ code: "custom", path: ["referenciaId"], message: "Informe o id da pessoa (idoso ou usuário)." });
+  }
 });
 export const participanteAtualizar = z.object({
   status: upper(z.enum(["INSCRITO", "PRESENTE", "AUSENTE", "CANCELADO"])).optional(),
@@ -68,8 +79,8 @@ export const calendarioFiltro = z.object({
   inicio: dia,
   fim: dia,
   origens: lista(upper(z.enum(["EVENTO", "ATENDIMENTO", "VISITA", "ESCALA", "TAREFA"]))).optional(),
-  idosoId: id.optional(),
-  profissionalId: id.optional(),
+  idosoId: z.string().trim().min(1).max(64).optional(),
+  profissionalId: z.string().trim().min(1).max(64).optional(),
   status: lista(upper(z.string().max(30))).optional(),
 }).refine((v) => v.fim >= v.inicio, { path: ["fim"], message: "O fim deve ser igual ou depois do início." })
   .refine((v) => Date.parse(v.fim) - Date.parse(v.inicio) <= 366 * 86400000, { path: ["fim"], message: "O período máximo é de 366 dias." });

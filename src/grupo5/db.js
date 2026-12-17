@@ -1,4 +1,4 @@
-// Acesso ao banco do Grupo 5 (schema grupo5 + tabelas reaproveitadas do grupo1).
+// Acesso ao banco do Grupo 5 (schema grupo5 + tabelas public.users e public.patients da API).
 // Usa o driver pg direto: os objetos do grupo5 (views, funções) não existem no modelo Prisma.
 import pg from "pg";
 import { config } from "../config.js";
@@ -36,7 +36,7 @@ export async function query(text, params = [], client = null) {
   return (client ?? getPool()).query(text, params);
 }
 
-// Transação com usuário e motivo de auditoria (grupo1.usuario_atual() / app.motivo).
+// Transação com usuário e motivo de auditoria (app.usuario_id / app.motivo).
 export async function tx(usuarioId, fn, motivo = "") {
   const client = await getPool().connect();
   try {

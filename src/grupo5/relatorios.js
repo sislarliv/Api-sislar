@@ -6,14 +6,14 @@ import { query, tx } from "./db.js";
 import * as S from "./schemas.js";
 import { dadosAtendimentos, dadosEventos, dadosPessoasTarefas } from "./dados.js";
 import { enviarArquivo, exportar } from "./exportar.js";
-import { exigir, h, idParam, parse, usuarioG1 } from "./util.js";
+import { exigir, h, idParam, modulosVisiveis, parse, usuarioAtual } from "./util.js";
 
 const MANUAL = `
   SELECT m.id, m.titulo, m.categoria, m.referencia_inicio, m.referencia_fim, m.conteudo, m.observacoes,
-         m.criado_em, m.criado_por, pc.nome AS criado_por_nome, m.atualizado_em, m.atualizado_por, pa.nome AS atualizado_por_nome
+         m.criado_em, m.criado_por, uc.name AS criado_por_nome, m.atualizado_em, m.atualizado_por, ua.name AS atualizado_por_nome
     FROM grupo5.relatorios_manuais m
-    JOIN grupo1.usuarios uc ON uc.id = m.criado_por JOIN grupo1.pessoas pc ON pc.id = uc.pessoa_id
-    JOIN grupo1.usuarios ua ON ua.id = m.atualizado_por JOIN grupo1.pessoas pa ON pa.id = ua.pessoa_id`;
+    JOIN public.users uc ON uc.id = m.criado_por
+    JOIN public.users ua ON ua.id = m.atualizado_por`;
 
 export function relatoriosRouter({ requirePerm }) {
   const router = Router();
@@ -29,9 +29,9 @@ export function relatoriosRouter({ requirePerm }) {
     }
     exigir(req, "relatorio.export");
     if (!f.inicio || !f.fim) throw new HttpError(422, "Dados inválidos", [{ path: "inicio", message: "Informe inicio e fim para exportar em arquivo." }]);
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const { formato, inicio, fim, ...filtros } = f;
-    const r = await exportar({ me, relatorio, formato: formato.toUpperCase(), inicio, fim, filtros });
+    const r = await exportar({ me, modulos: modulosVisiveis(req), relatorio, formato: formato.toUpperCase(), inicio, fim, filtros });
     enviarArquivo(res, { buffer: r.buffer, nome: r.arquivo.nome, mime: r.arquivo.mime }, r.exportacao.id);
   }
 
@@ -61,7 +61,7 @@ export function relatoriosRouter({ requirePerm }) {
 
   router.post("/manuais", requirePerm("relatorio.manage"), h(async (req, res) => {
     const b = parse(S.manualCriar, "body", req);
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const id = await tx(me.id, async (client) => (await query(
       `INSERT INTO grupo5.relatorios_manuais (titulo, categoria, referencia_inicio, referencia_fim, conteudo, observacoes, criado_por, atualizado_por)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id`,
@@ -78,7 +78,7 @@ export function relatoriosRouter({ requirePerm }) {
   router.patch("/manuais/:id", requirePerm("relatorio.manage"), h(async (req, res) => {
     const id = idParam(req);
     const b = parse(S.manualAtualizar, "body", req);
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     await tx(me.id, async (client) => {
       const atual = (await query("SELECT * FROM grupo5.relatorios_manuais WHERE id = $1 FOR UPDATE", [id], client)).rows[0];
       if (!atual) throw new HttpError(404, "Relatório não encontrado.");
@@ -96,26 +96,26 @@ export function relatoriosRouter({ requirePerm }) {
   }));
 
   router.delete("/manuais/:id", requirePerm("relatorio.manage"), h(async (req, res) => {
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const r = await tx(me.id, (client) => query("DELETE FROM grupo5.relatorios_manuais WHERE id = $1 RETURNING id", [idParam(req)], client), "Exclusão de relatório manual");
     if (!r.rows[0]) throw new HttpError(404, "Relatório não encontrado.");
     res.status(204).end();
   }));
 
-  // ---- US-126: filtros e relatórios recorrentes (grupo1.relatorios_salvos), sempre do próprio usuário ----
+  // ---- US-126: filtros e relatórios recorrentes (grupo5.relatorios_salvos), sempre do próprio usuário ----
   router.get("/salvos", gerar, h(async (req, res) => {
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const { rows } = await query(
       `SELECT id, nome, modulo_codigo, tipo_relatorio, filtros, campos, periodicidade_cron, criado_em
-         FROM grupo1.relatorios_salvos WHERE usuario_id = $1 ORDER BY nome`, [me.id]);
+         FROM grupo5.relatorios_salvos WHERE usuario_id = $1 ORDER BY nome`, [me.id]);
     res.json({ data: rows });
   }));
 
   router.post("/salvos", requirePerm("relatorio.manage"), h(async (req, res) => {
     const b = parse(S.salvoCriar, "body", req);
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const { rows } = await tx(me.id, (client) => query(
-      `INSERT INTO grupo1.relatorios_salvos (usuario_id, nome, modulo_codigo, tipo_relatorio, filtros, campos, periodicidade_cron)
+      `INSERT INTO grupo5.relatorios_salvos (usuario_id, nome, modulo_codigo, tipo_relatorio, filtros, campos, periodicidade_cron)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
        RETURNING id, nome, modulo_codigo, tipo_relatorio, filtros, campos, periodicidade_cron, criado_em`,
       [me.id, b.nome, b.moduloCodigo, b.tipoRelatorio, JSON.stringify(b.filtros), JSON.stringify(b.campos), b.periodicidadeCron ?? null], client), "Relatório salvo");
@@ -124,9 +124,9 @@ export function relatoriosRouter({ requirePerm }) {
 
   router.patch("/salvos/:id", requirePerm("relatorio.manage"), h(async (req, res) => {
     const b = parse(S.salvoAtualizar, "body", req);
-    const me = await usuarioG1(req);
+    const me = usuarioAtual(req);
     const { rows } = await tx(me.id, (client) => query(
-      `UPDATE grupo1.relatorios_salvos SET nome = coalesce($3, nome), modulo_codigo = coalesce($4, modulo_codigo),
+      `UPDATE grupo5.relatorios_salvos SET nome = coalesce($3, nome), modulo_codigo = coalesce($4, modulo_codigo),
               tipo_relatorio = coalesce($5, tipo_relatorio), filtros = coalesce($6::jsonb, filtros), campos = coalesce($7::jsonb, campos),
               periodicidade_cron = CASE WHEN $9 THEN $8 ELSE periodicidade_cron END
         WHERE id = $1 AND usuario_id = $2
@@ -138,8 +138,8 @@ export function relatoriosRouter({ requirePerm }) {
   }));
 
   router.delete("/salvos/:id", requirePerm("relatorio.manage"), h(async (req, res) => {
-    const me = await usuarioG1(req);
-    const r = await tx(me.id, (client) => query("DELETE FROM grupo1.relatorios_salvos WHERE id = $1 AND usuario_id = $2 RETURNING id", [idParam(req), me.id], client), "Exclusão de relatório salvo");
+    const me = usuarioAtual(req);
+    const r = await tx(me.id, (client) => query("DELETE FROM grupo5.relatorios_salvos WHERE id = $1 AND usuario_id = $2 RETURNING id", [idParam(req), me.id], client), "Exclusão de relatório salvo");
     if (!r.rows[0]) throw new HttpError(404, "Relatório salvo não encontrado.");
     res.status(204).end();
   }));

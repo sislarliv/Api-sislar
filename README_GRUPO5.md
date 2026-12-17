@@ -1,22 +1,34 @@
 # API do Grupo 5 — Eventos, calendário, dashboard, relatórios e insights
 
-Módulo adicionado à API do SISLAR (mesmo Express, Zod, JWT e Swagger). Segue `sql/grupo5.sql`
-(o `grupo5_esquema.sql`, sem alterações) e a documentação em `/api/docs` (tags **G5 · …**).
+Módulo da API do SISLAR (mesmo Express, Zod, JWT e Swagger; tags **G5 · …** em `/api/docs`).
+Cobre a épica E13 do backlog: US-097..100 (eventos, calendário, relatórios de eventos/atendimentos/pessoas) e US-119..128
+(dashboard, indicadores, relatórios, exportação e rastreabilidade). **É independente do schema `grupo1`:** usa `public.users`
+(login, responsáveis, funcionários, voluntários) e `public.patients` (idosos), as mesmas tabelas das demais rotas da API.
 
 ## Arquivos
 | Caminho | O que é |
 |---|---|
-| `sql/grupo5.sql` | Esquema do Grupo 5, como recebido |
+| `sql/grupo5_eventos.sql` | Schema `grupo5`: categorias, eventos, responsáveis, programação, participantes e histórico |
+| `sql/grupo5_relatorios.sql` | Indicadores (26), dashboard, relatórios, exportações, arquivos e camada de IA |
 | `src/grupo5/*.js` | Rotas (`eventos`, `dashboard`, `relatorios`, `exportacoes`, `ia`), validação e acesso ao banco |
 | `src/routes/grupo5/index.js` | Liga o módulo à autenticação real (`requireAuth`/`requirePerm`) |
-| `src/docs/openapi.grupo5.js` | 26 rotas documentadas, juntadas em `openapi.js` |
-| `src/lib/permissions.js` | Novos códigos: `evento.*`, `relatorio.*`, `ia.*` (gestor com todos; demais perfis com `evento.view`) |
-| `src/grupo5/dados.js`, `arquivos.js`, `exportar.js` | Colunas dos relatórios, geradores PDF/XLSX/CSV/JSON e serviço de exportação |
-| `tests/grupo5.api.test.js` | 29 testes de integração |
+| `src/docs/openapi.grupo5.js` | Rotas documentadas, juntadas em `openapi.js` |
+| `src/lib/permissions.js` | Códigos `evento.*`, `relatorio.*`, `ia.*` |
+| `tests/grupo5.api.test.js`, `tests/grupo5.erros.test.js` | Testes de integração e de mapeamento de erros |
+
+## Como aplicar no banco
+Rode **na mesma base que o `DATABASE_URL` da API usa**, nesta ordem (ambos são idempotentes e rodam numa transação):
+1. `sql/schema.sql` (já aplicado na API: `public.users`, `public.patients`, `public.visits`…)
+2. `sql/grupo5_eventos.sql`
+3. `sql/grupo5_relatorios.sql`
+
+`sql/grupo2.sql` e `sql/grupo3.sql` são opcionais: indicadores que dependem deles aparecem como **indisponíveis**
+(`valor` nulo e `detalhes.indisponivel = true`) até esses schemas existirem; depois basta reaplicar `grupo5_relatorios.sql`
+e chamar `POST /api/dashboard/indicadores/atualizar`. O antigo `sql/grupo5.sql` (que dependia de `grupo1`) não é mais usado.
 
 ## Rotas
 - **Eventos** `/api/eventos` (lista, criação, detalhe, edição, categorias) e `/api/eventos/:id/participantes` (inscrição, presença, cancelamento).
-- **Calendário** `GET /api/calendario?inicio&fim` — `grupo5.calendario_do_usuario`.
+- **Calendário** `GET /api/calendario?inicio&fim` — eventos + visitas.
 - **Dashboard** `/api/dashboard/geral`, `/periodo`, `/indicadores`, `/indicadores/:codigo/historico`, `POST /indicadores/atualizar`.
 - **Relatórios** `/api/relatorios/eventos|atendimentos|pessoas-tarefas` (`formato=json|csv|xlsx|pdf`), `/manuais` (CRUD), `/salvos` (CRUD).
 - **Exportações** `POST /api/exportacoes` gera **PDF, Excel, CSV ou JSON**, `GET /api/exportacoes/:id/download` baixa o arquivo.
@@ -25,15 +37,15 @@ Módulo adicionado à API do SISLAR (mesmo Express, Zod, JWT e Swagger). Segue `
 `GET /api/dashboard` (sem sufixo) continua sendo o da `operacao.js`.
 
 ## Como funciona
-- **Banco:** `DATABASE_URL` precisa apontar para um banco com o modelo integrado (`grupo1`) e o `sql/grupo5.sql` aplicado.
-  O usuário do banco precisa de `EXECUTE` nas funções do `grupo5` (o próprio dono do schema já tem).
-- **Identidade:** o login da API usa `public.users` (UUID); o esquema usa `grupo1.usuarios` (bigint).
-  A ligação é o **e-mail**. Sem usuário ativo em `grupo1.usuarios` com o mesmo e-mail, as rotas respondem 403.
-- **Permissões:** a rota exige o código da API (ex.: `evento.manage`) e, nas consultas que usam funções do banco
-  (dashboard, calendário, tendências), o perfil do usuário em `grupo1.perfil_permissoes` também filtra o resultado.
-- **Ids:** `responsavelIds`, `pessoaId` e demais referências são ids bigint do `grupo1` (`profissionais.id`, `pessoas.id`).
-- **Auditoria:** cada escrita define `app.usuario_id` e `app.motivo` na transação; o histórico do evento sai de `vw_evento_historico`.
-- **Erros do banco:** regras de trigger (papel não permitido, capacidade, cancelamento sem motivo) viram 422 com a mensagem do banco.
+- **Identidade:** o id do usuário é o texto de `public.users.id` (ex.: `g2u00`), o mesmo de `GET /api/usuarios`.
+  `responsavelIds` aceita esses ids; usuário inexistente ou inativo → 422 listando os ids.
+- **Participantes:** `papel` IDOSO usa `referenciaId` = id do idoso (`GET /api/idosos`, ex.: `p01`); FUNCIONARIO/VOLUNTARIO usam o id do usuário;
+  CONVIDADO usa só `nome`. Papel não permitido pelo evento, capacidade esgotada e inscrição repetida → 422. Cancelar mantém o histórico.
+- **Calendário:** `GET /api/calendario?inicio&fim` reúne eventos e visitas (visitas só para perfis com acesso ao módulo de visitas); filtros `origens`, `idosoId`, `status`.
+- **Permissões:** cada rota exige o código da API (ex.: `evento.manage`). Dashboard, tendências e exportações só trazem indicadores
+  dos módulos que o perfil acessa (`modulo.idosos`, `modulo.visitas`, `modulo.farmacia`, `modulo.estoque`, `modulo.emergencias`, `modulo.agenda`, tarefas).
+- **Histórico:** cada ação relevante no evento grava uma linha em `grupo5.evento_historico` (aparece em `GET /api/eventos/:id`).
+- **Erros do banco:** esquema ausente (42P01) vira 500 com mensagem pedindo para aplicar os SQL do grupo 5 (e o detalhe vai para o log).
 
 ## Geração de arquivos (PDF e Excel)
 - **Relatórios disponíveis:** `indicadores`, `eventos`, `atendimentos`, `pessoas-tarefas`. Exigem `relatorio.export`, `inicio` e `fim`.
@@ -42,7 +54,7 @@ Módulo adicionado à API do SISLAR (mesmo Express, Zod, JWT e Swagger). Segue `
 - **PDF:** A4 paisagem, cabeçalho com período, filtros, data e autor, tabela com cabeçalho repetido a cada página e rodapé numerado. Limite de 5.000 linhas (acima disso, 422: use Excel).
 - **Excel:** aba "Relatório" (painel congelado e filtro) e aba "Indicadores". CSV usa `;` e BOM para abrir direto no Excel em pt-BR.
 - **Indicadores nos arquivos:** PDF e Excel trazem a seção de indicadores congelados com definição, fontes e regra de período (US-128).
-- **Registro:** o arquivo vai para `grupo1.arquivos` (classificação `RESTRITO`, `sha256`, tamanho) e a exportação passa por `PROCESSANDO` → `CONCLUIDA` (ou `FALHA`).
+- **Registro:** o arquivo vai para `grupo5.arquivos` (classificação `RESTRITO`, `sha256`, tamanho) e a exportação passa por `PROCESSANDO` → `CONCLUIDA` (ou `FALHA`).
   O download confere o `sha256` antes de enviar e só o dono baixa.
 - **Armazenamento:** disco, em `G5_STORAGE_DIR` (padrão `./uploads`, subpasta `exportacoes/`). Em hospedagem com disco efêmero (ex.: Render sem disco persistente) o arquivo some
   no próximo deploy; o download responde `410` e basta gerar de novo. Para persistir, monte um disco e aponte `G5_STORAGE_DIR` para ele.
@@ -54,4 +66,4 @@ Módulo adicionado à API do SISLAR (mesmo Express, Zod, JWT e Swagger). Segue `
 ```bash
 G5_TEST_DATABASE_URL=postgres://usuario@host/banco node --test tests/grupo5.api.test.js
 ```
-Use um banco descartável com `grupo1` + `grupo5` (os testes criam usuários, eventos e relatórios com sufixo único).
+Use um banco descartável com `sql/schema.sql` + os dois SQL do grupo 5 (os testes criam e removem usuário, idoso, eventos e relatórios com sufixo único).
