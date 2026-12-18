@@ -16,11 +16,15 @@ Cobre a épica E13 do backlog: US-097..100 (eventos, calendário, relatórios de
 | `src/lib/permissions.js` | Códigos `evento.*`, `relatorio.*`, `ia.*` |
 | `tests/grupo5.api.test.js`, `tests/grupo5.erros.test.js` | Testes de integração e de mapeamento de erros |
 
-## Como aplicar no banco
-Rode **na mesma base que o `DATABASE_URL` da API usa**, nesta ordem (ambos são idempotentes e rodam numa transação):
+## Banco em nuvem e migrações
+Na inicialização, a API aplica automaticamente os SQLs do Grupo 5 usando o mesmo `DATABASE_URL` da aplicação. As migrações são serializadas com advisory lock e seus checksums ficam em `public.sislar_schema_migrations`, evitando reaplicar DDL em cada reinício. O usuário do banco precisa ter permissão para criar/alterar objetos no schema `grupo5` e criar a tabela de controle em `public`.
+
+Se a aplicação estiver configurada com `AUTO_MIGRATE_GRUPO5=false`, aplique manualmente **na mesma base que o `DATABASE_URL` da API usa**, nesta ordem (ambos os arquivos são idempotentes e rodam numa transação):
 1. `sql/schema.sql` (já aplicado na API: `public.users`, `public.patients`, `public.visits`…)
 2. `sql/grupo5_eventos.sql`
 3. `sql/grupo5_relatorios.sql`
+
+O comando `npm run db:setup` também prepara o Grupo 5, mas recria os schemas `public`, `grupo2` e `grupo3`; **não o execute em um banco cloud com dados existentes**. Para uma aplicação já existente, faça o deploy da API com `AUTO_MIGRATE_GRUPO5` habilitado (padrão) ou aplique somente os dois SQLs do Grupo 5 manualmente.
 
 `sql/grupo2.sql` e `sql/grupo3.sql` são opcionais: indicadores que dependem deles aparecem como **indisponíveis**
 (`valor` nulo e `detalhes.indisponivel = true`) até esses schemas existirem; depois basta reaplicar `grupo5_relatorios.sql`

@@ -3,7 +3,7 @@
 // (grupo2/grupo3 são opcionais: sem eles os indicadores deles ficam "indisponíveis"):
 //   G5_TEST_DATABASE_URL=postgres://... node --test tests/grupo5.api.test.js
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -13,12 +13,17 @@ import { createPool, setPool } from "../src/grupo5/db.js";
 import { createGrupo5Router } from "../src/grupo5/router.js";
 
 const url = process.env.G5_TEST_DATABASE_URL;
-process.env.G5_STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "g5-arquivos-"));
+const storageDir = url ? mkdtempSync(path.join(tmpdir(), "g5-arquivos-")) : null;
+if (storageDir) process.env.G5_STORAGE_DIR = storageDir;
 const sufixo = Date.now().toString(36);
 const U = `g5t${sufixo}`;   // usuário ativo (responsável)
 const U2 = `g5i${sufixo}`;  // usuário inativo
 const PAC = `g5p${sufixo}`; // idoso (public.patients)
-const P = "inicio=2026-01-01&fim=2026-12-31";
+const MODULO_TESTE = `g5-test-${sufixo}`;
+const diaTeste = new Date(Date.UTC(2000, 0, 1) + (Math.floor(Date.now() / 1000) % 30000) * 86400000);
+const inicioTeste = diaTeste.toISOString().slice(0, 10);
+const fimTeste = new Date(diaTeste.getTime() + 86400000).toISOString().slice(0, 10);
+const P = `inicio=${inicioTeste}&fim=${fimTeste}`;
 const bin = (res, cb) => { const p = []; res.on("data", (c) => p.push(c)); res.on("end", () => cb(null, Buffer.concat(p))); };
 const PERMS = ["modulo.dashboard", "modulo.relatorios", "relatorio.generate", "relatorio.export", "relatorio.manage", "ia.view", "ia.feedback",
   "usuarios.manage", "modulo.idosos", "modulo.visitas", "modulo.emergencias", "evento.view", "evento.manage", "evento.participantes.view", "evento.participantes.manage"];
@@ -74,14 +79,22 @@ describe("Grupo 5", { skip: !url && "defina G5_TEST_DATABASE_URL" }, () => {
     try {
       await pool.query("DELETE FROM grupo5.eventos WHERE criado_por = $1", [U]);
       await pool.query("DELETE FROM grupo5.relatorios_manuais WHERE criado_por = $1", [U]);
+      await pool.query("DELETE FROM grupo5.relatorios_salvos WHERE usuario_id = $1", [U]);
       await pool.query("DELETE FROM grupo5.exportacoes WHERE usuario_id = $1", [U]);
       await pool.query("DELETE FROM grupo5.arquivos WHERE enviado_por = $1", [U]);
       await pool.query("DELETE FROM grupo5.insights_ia WHERE solicitado_por = $1", [U]);
       await pool.query("DELETE FROM grupo5.politicas_ia WHERE aprovado_por = $1", [U]);
+      await pool.query("DELETE FROM grupo5.indicador_valores WHERE calculado_por = $1", [U]);
       await pool.query("DELETE FROM public.visits WHERE patient_id = $1", [PAC]);
       await pool.query("DELETE FROM public.patients WHERE id = $1", [PAC]);
       await pool.query("DELETE FROM public.users WHERE id = ANY($1)", [[U, U2]]);
-    } finally { await pool.end(); }
+    } finally {
+      try {
+        await pool.end();
+      } finally {
+        if (storageDir) rmSync(storageDir, { recursive: true, force: true });
+      }
+    }
   });
 
   it("GET /categorias -> 200 com 5 categorias", async () => {
@@ -214,8 +227,8 @@ describe("Grupo 5", { skip: !url && "defina G5_TEST_DATABASE_URL" }, () => {
   it("IA: tendências, autorizados, políticas, insights, feedback", async () => {
     let r = await api.get("/api/ia/tendencias").set(as("gestor")); assert.equal(r.status,200,JSON.stringify(r.body));
     r = await api.get("/api/ia/indicadores-autorizados").set(as("gestor")); assert.equal(r.status,200,JSON.stringify(r.body)); assert.equal(r.body.data.length,0);
-    r = await api.put("/api/ia/politicas").set(as("gestor")).send({moduloCodigo:"visitas",recurso:"indicadores",permitido:true,camposPermitidos:[],mascaramento:{}}); assert.equal(r.status,200,JSON.stringify(r.body));
-    r = await api.get("/api/ia/politicas").set(as("gestor")); assert.equal(r.status,200,JSON.stringify(r.body)); assert.equal(r.body.data[0].aprovado_por_nome,`Ana ${sufixo}`);
+    r = await api.put("/api/ia/politicas").set(as("gestor")).send({moduloCodigo:MODULO_TESTE,recurso:"indicadores",permitido:true,camposPermitidos:[],mascaramento:{}}); assert.equal(r.status,200,JSON.stringify(r.body));
+    r = await api.get("/api/ia/politicas").set(as("gestor")); assert.equal(r.status,200,JSON.stringify(r.body)); assert.equal(r.body.data.find((p) => p.modulo_codigo === MODULO_TESTE)?.aprovado_por_nome,`Ana ${sufixo}`);
     r = await api.get("/api/ia/insights").set(as("gestor")); assert.equal(r.status,200,JSON.stringify(r.body));
     insightId = (await pool.query("INSERT INTO grupo5.insights_ia (solicitado_por,tipo,resposta,modelo,periodo_inicio,periodo_fim,fontes_autorizadas,politicas_aplicadas) VALUES ($1,'RESUMO','r','m',now()-interval '1 day',now(),'[]','[]') RETURNING id", [U])).rows[0].id;
     r = await api.put(`/api/ia/insights/${insightId}/feedback`).set(as("gestor")).send({util:true}); assert.equal(r.status,200,JSON.stringify(r.body));

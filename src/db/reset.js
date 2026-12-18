@@ -31,7 +31,9 @@ export async function waitForDatabase(connectionString = config.databaseUrl, att
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
-  throw new Error(`PostgreSQL indisponível em ${connectionString}. ${lastError?.message || ""}`.trim());
+  const url = new URL(connectionString);
+  const target = `${url.hostname}${url.port ? `:${url.port}` : ""}/${url.pathname.replace(/^\/+/, "")}`;
+  throw new Error(`PostgreSQL indisponível em ${target}. ${lastError?.message || ""}`.trim());
 }
 
 export async function ensureDatabase(connectionString = config.databaseUrl) {

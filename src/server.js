@@ -3,11 +3,7 @@ import { config } from "./config.js";
 import { iniciarJobs, pararJobs } from "./grupo3/jobs.js";
 import { ensureDatabaseReady } from "./db/ensure.js";
 
-try {
-  await ensureDatabaseReady();
-} catch (error) {
-  console.error("Falha ao preparar o banco automaticamente:", error);
-}
+await ensureDatabaseReady();
 
 const server = app.listen(config.port, () => {
   console.log(`SISLAR API em http://localhost:${config.port}`);
