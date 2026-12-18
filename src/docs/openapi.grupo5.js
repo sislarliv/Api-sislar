@@ -20,7 +20,7 @@ function op(tag, summary, perm, extras = {}) {
   const operation = {
     tags: [tag],
     summary,
-    description: `Permissão: \`${perm}\`.${extras.nota ? ` ${extras.nota}` : ""} Exige usuário ativo em \`grupo1.usuarios\` com o mesmo e-mail do login.`,
+    description: `Permissão: \`${perm}\`.${extras.nota ? ` ${extras.nota}` : ""} Exige login (Bearer).`,
     security: [{ bearerAuth: [] }],
     responses: {
       [status]: status === "204"
@@ -57,7 +57,7 @@ const eventoCampos = {
   fim: dataHora,
   status: statusEvento,
   categoria: { type: "string", enum: ["CONVIVENCIA", "COMEMORACAO", "CULTURA", "SAUDE", "INSTITUCIONAL"], description: "Aceita minúsculas." },
-  responsavelIds: { type: "array", minItems: 1, items: bigint, description: "IDs de `grupo1.profissionais`." },
+  responsavelIds: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", example: "g2u00" }, description: "IDs de texto dos usuários ativos (`id` de `GET /api/usuarios`)." },
   papeisPermitidos: { type: "array", items: papel },
   capacidade: { type: "integer", minimum: 1, nullable: true },
   motivoCancelamento: { type: "string", description: "Obrigatório quando o status é CANCELADO." },
@@ -98,22 +98,22 @@ export const pathsGrupo5 = {
     get: op(E, "Listar participantes", "evento.participantes.view", { params: [path("id")], notFound: true, schema: lista }),
     post: op(E, "Inscrever participante", "evento.participantes.manage", {
       status: 201, params: [path("id")], notFound: true,
-      body: { type: "object", required: ["pessoaId", "papel"], properties: { pessoaId: bigint, papel, observacoes: { type: "string" } } },
-      nota: "Papel não permitido e capacidade esgotada são recusados (422).",
+      body: { type: "object", required: ["papel"], properties: { papel, referenciaId: { type: "string", example: "p01", description: "IDOSO: id do idoso (GET /api/idosos). FUNCIONARIO/VOLUNTARIO: id do usuário (GET /api/usuarios, ex.: g2u00). Omitir para CONVIDADO." }, nome: { type: "string", description: "Obrigatório só para CONVIDADO." }, observacoes: { type: "string" } } },
+      nota: "Papel não permitido, pessoa inexistente/inativa, inscrição repetida e capacidade esgotada são recusados (422).",
     }),
   },
-  "/api/eventos/{id}/participantes/{pessoaId}": {
+  "/api/eventos/{id}/participantes/{participanteId}": {
     patch: op(E, "Atualizar presença ou observação", "evento.participantes.manage", {
-      params: [path("id"), path("pessoaId")], notFound: true,
+      params: [path("id"), path("participanteId")], notFound: true,
       body: { type: "object", properties: { status: { type: "string", enum: ["INSCRITO", "PRESENTE", "AUSENTE", "CANCELADO"] }, observacoes: { type: "string", nullable: true } } },
     }),
-    delete: op(E, "Cancelar inscrição", "evento.participantes.manage", { status: 204, params: [path("id"), path("pessoaId")], notFound: true, nota: "Marca como CANCELADO; o histórico é preservado." }),
+    delete: op(E, "Cancelar inscrição", "evento.participantes.manage", { status: 204, params: [path("id"), path("participanteId")], notFound: true, nota: "Marca como CANCELADO; o histórico é preservado." }),
   },
   "/api/calendario": {
     get: op(C, "Calendário institucional", "evento.view", {
       schema: lista,
-      query: [...periodoQuery, q("origens", { type: "string" }, "Lista separada por vírgula: EVENTO, ATENDIMENTO, VISITA, ESCALA, TAREFA."), q("idosoId", bigint), q("profissionalId", bigint), q("status", { type: "string" })],
-      nota: "Só devolve o que o perfil do usuário pode ver no banco. Período máximo de 366 dias.",
+      query: [...periodoQuery, q("origens", { type: "string" }, "Lista separada por vírgula: EVENTO, VISITA."), q("idosoId", { type: "string", example: "p01" }), q("profissionalId", { type: "string" }), q("status", { type: "string" })],
+      nota: "Consolida eventos e visitas (estas só para quem tem acesso ao módulo de visitas). `idosoId` filtra as visitas de um idoso. Período máximo de 366 dias.",
     }),
   },
   "/api/dashboard/geral": { get: op(D, "Último valor gravado de cada indicador", "modulo.dashboard", { schema: lista }) },
@@ -168,7 +168,7 @@ export const pathsGrupo5 = {
     post: op(X, "Gerar arquivo (PDF, Excel, CSV ou JSON)", "relatorio.export", {
       status: 201,
       query: [q("baixar", { type: "string", enum: ["true", "false"], default: "false" }, "`true` devolve o arquivo na própria resposta, em vez do registro com o link de download.")],
-      nota: "Gera o arquivo na hora, guarda em `grupo1.arquivos` (classificação RESTRITO, com sha256), conclui a exportação e congela os indicadores do período. Excel e PDF trazem também a seção de indicadores com definição, fontes e regra de período.",
+      nota: "Gera o arquivo na hora, guarda em `grupo5.arquivos` (classificação RESTRITO, com sha256), conclui a exportação e congela os indicadores do período. Excel e PDF trazem também a seção de indicadores com definição, fontes e regra de período.",
       body: { type: "object", required: ["formato", "inicio", "fim"], properties: {
         formato: { type: "string", enum: ["PDF", "XLSX", "CSV", "JSON"] },
         relatorio: { type: "string", enum: ["indicadores", "eventos", "atendimentos", "pessoas-tarefas"], default: "indicadores" },
@@ -201,7 +201,7 @@ export const pathsGrupo5 = {
 };
 
 export const tagsGrupo5 = [
-  { name: E, description: "US-097, US-098. Eventos institucionais, responsáveis, programação e participantes. Tabelas `grupo1.eventos` e `grupo5.evento_*`." },
+  { name: E, description: "US-097, US-098. Eventos institucionais, responsáveis, programação e participantes. Tabelas `grupo5.eventos`, `grupo5.evento_*`; responsáveis e funcionários vêm de `public.users`, idosos de `public.patients`." },
   { name: C, description: "US-099. Calendário consolidado (eventos, atendimentos, visitas, escalas e tarefas), filtrado pelas permissões do usuário." },
   { name: D, description: "US-119 a US-124, US-128. Indicadores calculados por `grupo5.calcular_indicador`, com definição e fontes." },
   { name: R, description: "US-100, US-125, US-126. Relatórios gerenciais, relatórios manuais e filtros salvos." },

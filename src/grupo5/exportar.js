@@ -1,5 +1,5 @@
-// US-125 / US-127 / US-128: gera o arquivo (PDF, XLSX, CSV ou JSON), guarda em grupo1.arquivos
-// e conclui a linha de grupo1.exportacoes. O arquivo vai para o disco em G5_STORAGE_DIR (padrão: ./uploads).
+// US-125 / US-127 / US-128: gera o arquivo (PDF, XLSX, CSV ou JSON), guarda em grupo5.arquivos
+// e conclui a linha de grupo5.exportacoes. O arquivo vai para o disco em G5_STORAGE_DIR (padrão: ./uploads).
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -31,7 +31,7 @@ function resolverCaminho(chave) {
   return completo;
 }
 
-export async function exportar({ me, relatorio, formato, inicio, fim, filtros = {}, campos = [], relatorioSalvoId = null, moduloCodigo = "relatorios" }) {
+export async function exportar({ me, modulos = [], relatorio, formato, inicio, fim, filtros = {}, campos = [], relatorioSalvoId = null, moduloCodigo = "relatorios" }) {
   const cfg = RELATORIOS[relatorio];
   const fmt = FORMATOS[formato];
   if (!cfg || !fmt) throw new HttpError(422, "Dados inválidos", [{ path: "relatorio", message: "Relatório ou formato desconhecido." }]);
@@ -49,11 +49,11 @@ export async function exportar({ me, relatorio, formato, inicio, fim, filtros = 
   // 1) registra a exportação já em processamento e congela os indicadores do período.
   const registro = await tx(me.id, async (client) => {
     const { rows } = await query(
-      `INSERT INTO grupo1.exportacoes (usuario_id, relatorio_salvo_id, modulo_codigo, formato, filtros, campos_autorizados, status)
+      `INSERT INTO grupo5.exportacoes (usuario_id, relatorio_salvo_id, modulo_codigo, formato, filtros, campos_autorizados, status)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, 'PROCESSANDO') RETURNING ${COLUNAS_EXPORTACAO}`,
       [me.id, relatorioSalvoId, moduloCodigo, formato, JSON.stringify({ ...filtrosValidos, relatorio, periodo: { inicio, fim } }),
         JSON.stringify(colunas.map((c) => c.chave))], client);
-    const congelados = (await query(`SELECT grupo5.registrar_indicadores_exportacao($1, ${INI("$2")}, ${FIM("$3")}) AS n`, [rows[0].id, inicio, fim], client)).rows[0].n;
+    const congelados = (await query(`SELECT grupo5.registrar_indicadores_exportacao($1, ${INI("$2")}, ${FIM("$3")}, $4::text[]) AS n`, [rows[0].id, inicio, fim, modulos], client)).rows[0].n;
     return { exportacao: rows[0], congelados };
   }, "Registro de exportação");
 
@@ -85,11 +85,11 @@ export async function exportar({ me, relatorio, formato, inicio, fim, filtros = 
     // 2) guarda o arquivo e conclui a exportação.
     const concluida = await tx(me.id, async (client) => {
       const arquivo = (await query(
-        `INSERT INTO grupo1.arquivos (nome_original, chave_armazenamento, mime_type, tamanho_bytes, sha256, enviado_por, classificacao)
+        `INSERT INTO grupo5.arquivos (nome_original, chave_armazenamento, mime_type, tamanho_bytes, sha256, enviado_por, classificacao)
          VALUES ($1, $2, $3, $4, $5, $6, 'RESTRITO') RETURNING id`,
         [nome, chave, fmt.mime.split(";")[0], buffer.length, sha256, me.id], client)).rows[0];
       return (await query(
-        `UPDATE grupo1.exportacoes SET status = 'CONCLUIDA', arquivo_id = $2, concluida_em = now() WHERE id = $1 RETURNING ${COLUNAS_EXPORTACAO}`,
+        `UPDATE grupo5.exportacoes SET status = 'CONCLUIDA', arquivo_id = $2, concluida_em = now() WHERE id = $1 RETURNING ${COLUNAS_EXPORTACAO}`,
         [exportacaoId, arquivo.id], client)).rows[0];
     }, "Conclusão de exportação");
 
@@ -100,7 +100,7 @@ export async function exportar({ me, relatorio, formato, inicio, fim, filtros = 
     };
   } catch (erro) {
     if (caminho) await rm(caminho, { force: true }).catch(() => {});
-    await tx(me.id, (client) => query("UPDATE grupo1.exportacoes SET status = 'FALHA', erro_codigo = 'GERACAO_ARQUIVO' WHERE id = $1", [exportacaoId], client), "Falha de exportação").catch(() => {});
+    await tx(me.id, (client) => query("UPDATE grupo5.exportacoes SET status = 'FALHA', erro_codigo = 'GERACAO_ARQUIVO' WHERE id = $1", [exportacaoId], client), "Falha de exportação").catch(() => {});
     console.error("Falha ao gerar exportação", exportacaoId, erro);
     throw new HttpError(500, `Não foi possível gerar o arquivo. A exportação ${exportacaoId} foi registrada como falha.`);
   }
@@ -109,7 +109,7 @@ export async function exportar({ me, relatorio, formato, inicio, fim, filtros = 
 export async function lerArquivo(exportacaoId, me) {
   const { rows } = await query(
     `SELECT e.status, a.nome_original, a.chave_armazenamento, a.mime_type, a.sha256, a.descartado_em
-       FROM grupo1.exportacoes e LEFT JOIN grupo1.arquivos a ON a.id = e.arquivo_id
+       FROM grupo5.exportacoes e LEFT JOIN grupo5.arquivos a ON a.id = e.arquivo_id
       WHERE e.id = $1 AND e.usuario_id = $2`, [exportacaoId, me.id]);
   const r = rows[0];
   if (!r) throw new HttpError(404, "Exportação não encontrada.");

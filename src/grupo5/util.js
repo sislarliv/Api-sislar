@@ -1,6 +1,5 @@
 import { HttpError } from "../lib/httpError.js";
 import { formatZod } from "../middleware/validate.js";
-import { query } from "./db.js";
 
 // Converte erros do PostgreSQL em respostas HTTP com a mensagem das regras do banco.
 export function pgToHttp(error) {
@@ -12,7 +11,13 @@ export function pgToHttp(error) {
   if (["23514", "23502", "22P02", "22007", "22008", "22003", "22023"].includes(code)) {
     return new HttpError(422, code === "23514" ? "Dados fora das regras do cadastro." : "Dados inválidos.");
   }
-  if (code === "42501") return new HttpError(500, "O usuário do banco não tem permissão sobre os objetos do grupo5 (GRANT EXECUTE).");
+  if (code === "42501") return new HttpError(500, "O usuário do banco não tem permissão sobre os objetos do grupo5 (GRANT USAGE/EXECUTE).");
+  // Banco sem o modelo integrado: schema, tabela, função ou coluna ausente (3F000, 42P01, 42883, 42703).
+  // Sem este caso, o erro cai no 500 genérico e ninguém descobre que falta aplicar sql/grupo5_eventos.sql e sql/grupo5_relatorios.sql.
+  if (["3F000", "42P01", "42883", "42703"].includes(code)) {
+    console.error(`[grupo5] esquema do banco incompleto (${code}): ${error.message}`);
+    return new HttpError(500, "Banco de dados sem o esquema do grupo 5. Aplique sql/grupo5_eventos.sql e sql/grupo5_relatorios.sql no banco da API.");
+  }
   return error;
 }
 
@@ -34,19 +39,28 @@ export function idParam(req, name = "id") {
   return value;
 }
 
-// O login da API usa public.users (UUID); o modelo do grupo5 usa grupo1.usuarios (bigint).
-// A ligação é o e-mail. Sem cadastro no modelo integrado, não há como aplicar as permissões do banco.
-export async function usuarioG1(req) {
-  if (req.usuarioG1) return req.usuarioG1;
-  const email = String(req.user?.email ?? "").toLowerCase();
-  const { rows } = await query(
-    `SELECT u.id, pe.nome FROM grupo1.usuarios u JOIN grupo1.pessoas pe ON pe.id = u.pessoa_id
-      WHERE lower(u.email) = $1 AND u.status = 'ATIVO'`,
-    [email],
-  );
-  if (!rows[0]) throw new HttpError(403, "Usuário sem cadastro ativo no modelo integrado (grupo1.usuarios).");
-  req.usuarioG1 = rows[0];
-  return rows[0];
+// O usuário logado (public.users) é o próprio responsável pelas ações do grupo 5: não há mais cadastro paralelo.
+export function usuarioAtual(req) {
+  if (!req.user?.id) throw new HttpError(401, "Sessão inválida ou expirada.");
+  return { id: req.user.id, nome: req.user.name ?? req.user.email ?? req.user.id };
+}
+
+// Módulos dos indicadores que o perfil do usuário pode ver (dashboard, exportação e IA respeitam o perfil).
+const MODULO_PERMISSOES = {
+  idosos: ["modulo.idosos"],
+  agenda: ["modulo.agenda", "agenda.visualizar"],
+  visitas: ["modulo.visitas"],
+  farmacia: ["modulo.farmacia"],
+  estoque: ["modulo.estoque"],
+  emergencia: ["modulo.emergencias"],
+  tarefas: ["tarefas.visualizar", "modulo.funcionarios"],
+};
+
+export function modulosVisiveis(req) {
+  const permissoes = req.user?.permissions ?? [];
+  return Object.entries(MODULO_PERMISSOES)
+    .filter(([, codigos]) => codigos.some((c) => permissoes.includes(c)))
+    .map(([modulo]) => modulo);
 }
 
 export function exigir(req, ...codes) {

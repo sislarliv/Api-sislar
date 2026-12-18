@@ -26,8 +26,8 @@ export const RELATORIOS = {
     colunas: [
       col("inicio", "Data", { tipo: "datahora", peso: 15 }), col("idoso_nome", "Idoso", { peso: 24 }), col("atendimento", "Atendimento", { peso: 20 }),
       col("profissional_nome", "Profissional", { peso: 22 }), col("origem", "Origem", { peso: 14 }), col("status", "Situação", { tipo: "rotulo", peso: 12 }),
-      col("fim", "Término", { tipo: "datahora", opcional: true }), col("agendamento_id", "Código do agendamento", { opcional: true, tipo: "numero" }),
-      col("idoso_id", "Código do idoso", { opcional: true, tipo: "numero" }), col("profissional_id", "Código do profissional", { opcional: true, tipo: "numero" }),
+      col("fim", "Término", { tipo: "datahora", opcional: true }), col("agendamento_id", "Código do agendamento", { opcional: true }),
+      col("idoso_id", "Código do idoso", { opcional: true }), col("profissional_id", "Código do profissional", { opcional: true }),
     ],
   },
   "pessoas-tarefas": {
@@ -38,7 +38,7 @@ export const RELATORIOS = {
       col("concluidas", "Concluídas", { tipo: "numero", peso: 10 }), col("canceladas", "Canceladas", { tipo: "numero", peso: 10 }),
       col("atrasadas", "Atrasadas", { tipo: "numero", peso: 9 }), col("total", "Total", { tipo: "numero", peso: 7 }),
       col("dias_presenca", "Dias de presença", { tipo: "numero", peso: 10 }), col("horas_presenca", "Horas de presença", { tipo: "numero", peso: 10 }),
-      col("ativo", "Ativo", { tipo: "sim_nao", opcional: true }), col("profissional_id", "Código do profissional", { opcional: true, tipo: "numero" }),
+      col("ativo", "Ativo", { tipo: "sim_nao", opcional: true }), col("profissional_id", "Código do profissional", { opcional: true }),
     ],
   },
   indicadores: {
@@ -87,7 +87,7 @@ export const BUSCAR = { eventos: dadosEventos, atendimentos: dadosAtendimentos, 
 export async function indicadoresCongelados(exportacaoId) {
   return (await query(
     `SELECT d.codigo, d.nome, d.modulo_codigo, ei.valor, ei.inicio, ei.fim, d.definicao, d.fontes, d.regra_periodo
-       FROM grupo1.exportacao_indicadores ei JOIN grupo1.definicoes_indicador d ON d.id = ei.indicador_id
+       FROM grupo5.exportacao_indicadores ei JOIN grupo5.definicoes_indicador d ON d.id = ei.indicador_id
       WHERE ei.exportacao_id = $1 ORDER BY d.modulo_codigo, d.codigo`, [exportacaoId])).rows;
 }
 
