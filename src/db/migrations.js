@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
+// Central registry for forward-only schema changes; shared by every API module.
 const migrations = [
   {
     name: "grupo5_eventos",
@@ -25,7 +26,7 @@ function withoutTransactionBoundaries(sql, name) {
     .replace(/^[\t ]*COMMIT[\t ]*;[\t ]*$/im, "");
 }
 
-export async function ensureGrupo5Schema(connectionString) {
+export async function runMigrations(connectionString) {
   const scripts = await Promise.all(migrations.map(async (migration) => {
     const sql = await readFile(migration.path, "utf8");
     return {
@@ -41,7 +42,7 @@ export async function ensureGrupo5Schema(connectionString) {
   try {
     await client.query("BEGIN");
     transactionOpen = true;
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('sislar:grupo5:schema-migrations:v2'))");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('sislar:database:schema-migrations:v1'))");
     await client.query(`
       CREATE TABLE IF NOT EXISTS public.sislar_schema_migrations (
         name text PRIMARY KEY,
@@ -65,7 +66,7 @@ export async function ensureGrupo5Schema(connectionString) {
          SET checksum = EXCLUDED.checksum, applied_at = now()`,
         [migration.name, migration.checksum],
       );
-      console.log(`Migração ${migration.name} aplicada.`);
+      console.log(`Migração de banco aplicada: ${migration.name}.`);
     }
     await client.query("COMMIT");
     transactionOpen = false;
@@ -74,7 +75,7 @@ export async function ensureGrupo5Schema(connectionString) {
       try {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
-        throw new AggregateError([error, rollbackError], "Falha ao aplicar e reverter migrações do Grupo 5.");
+        throw new AggregateError([error, rollbackError], "Falha ao aplicar e reverter migrações do banco.");
       }
     }
     throw error;

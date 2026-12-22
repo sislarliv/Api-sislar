@@ -13,9 +13,14 @@ function databaseUrl() {
 }
 
 const jwtSecret = process.env.JWT_SECRET || "dev-only-change-me";
+const autoMigrations = process.env.AUTO_MIGRATIONS?.toLowerCase() !== "false";
 
 if (process.env.NODE_ENV === "production" && jwtSecret === "dev-only-change-me") {
   throw new Error("Defina JWT_SECRET no ambiente de produção.");
+}
+
+if (process.env.NODE_ENV === "production" && !process.env.DATABASE_URL) {
+  throw new Error("Defina DATABASE_URL no ambiente de produção.");
 }
 
 export const config = {
@@ -27,6 +32,7 @@ export const config = {
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS || 10),
   corsOrigin: process.env.CORS_ORIGIN || "*",
   demoPassword: "Sislar@2026",
+  autoMigrations,
 };
 
 process.env.DATABASE_URL = config.databaseUrl;

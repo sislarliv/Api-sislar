@@ -1,21 +1,20 @@
 # SISLAR API
 
-API do prontuário do Lar do Irmão Velho (SISLAR): usuários e perfis, moradores, evolução, sinais vitais, ocorrências, documentos, planos, PAE, POP, farmácia, estoque, temperatura, agenda, visitas, emergências e importação.
+API do prontuário do Lar do Irmão Velho (SISLAR): usuários e perfis, moradores, evolução, sinais vitais, ocorrências, documentos, planos, PAE, POP, farmácia, estoque, temperatura, agenda, visitas, emergências, importação, eventos, calendário, dashboards e relatórios.
 
-O núcleo usa Prisma (`sql/schema.sql`), a migração do Grupo 1 usa `sql/migracao.sql` e farmácia, estoque e temperatura usam o schema `grupo2` (`sql/grupo2.sql`). Usuário e morador entram no schema `grupo2` apenas como UUID (`users.ref`, `patients.ref`).
+A API reúne os módulos funcionais sobre o mesmo Express e PostgreSQL. O núcleo compartilhado usa Prisma (`sql/schema.sql`), farmácia/estoque/temperatura usam `grupo2`, agenda/equipe usam `grupo3`, e eventos/indicadores/relatórios usam `grupo5`. Usuário e morador têm identificadores compartilhados entre os módulos.
 
-## Subir
+## Subir a API
 
-1. Docker em execução.
-2. `docker compose up -d`
-3. `npm install`
-4. `npm run db:setup` (apenas para um banco descartável: recria os schemas e a carga de demonstração)
-5. `npm start` — http://localhost:3333
-6. Documentação Swagger — http://localhost:3333/api/docs
+Configure `DATABASE_URL` para o PostgreSQL já provisionado e `JWT_SECRET` para uma chave forte. Instale as dependências e execute `npm start`. A API aguarda o banco e aplica as migrações pendentes registradas no mecanismo comum de migrações; a inicialização não recria schemas nem carrega dados de demonstração.
+
+`AUTO_MIGRATIONS=false` desativa a aplicação automática de migrações. O padrão é habilitado.
+
+Documentação Swagger — http://localhost:3333/api/docs
 
 Banco local: `postgres://sislar:sislar@localhost:5432/sislar`
 
-Para atualizar um banco existente sem apagá-lo, aplique os scripts SQL nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `sql/upgrade_grupo1_idosos.sql`, `sql/upgrade_grupo1_clinico.sql`, `sql/upgrade_grupo1_pae.sql`, `sql/migracao.sql`, `sql/upgrade_visitantes.sql`, `sql/upgrade_visitas.sql`, `sql/upgrade_emergencias.sql`. Faça isso antes de subir a API nova. Em produção, faça backup e use o processo de implantação da instituição.
+Os schemas-base dos grupos devem estar provisionados no banco compartilhado antes do deploy. Mudanças antigas sem migração registrada continuam seguindo o processo de atualização do banco da instituição; faça backup antes de alterações de schema.
 
 Senha dos usuários de demonstração: `Sislar@2026`
 
